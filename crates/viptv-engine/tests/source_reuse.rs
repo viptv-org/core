@@ -177,3 +177,31 @@ fn selected_reuse_audio_is_an_explicit_admission_intent_not_a_subtitle_or_defaul
  assert_eq!(reuse_audio_language(&candidate,Some(&memory),&ProfilePreferences::default()).unwrap().as_deref(),Some("en"));
  let spanish=ProfilePreferences{preferred_audio_language:Some("es".into()),..Default::default()};assert_eq!(reuse_audio_language(&candidate,Some(&memory),&spanish).unwrap(),None);
 }
+
+#[test]
+fn remembered_unmarked_supplier_is_reused_even_with_profile_preferred_audio_language() {
+    let mut vidlink = row("vidlink-1", "vsources:1", "VidLink", &[]);
+    vidlink.presentation.as_mut().unwrap().source_id = Some("vidlink2".into());
+    let torrentio = row("torrentio-1", "addon:torrentio", "Torrentio", &["en"]);
+    let remembered = RememberedSource {
+        provider_id: "vsources:1".into(),
+        source_id: Some("vidlink2".into()),
+        provider_name: Some("VidLink".into()),
+        audio_languages: Vec::new(),
+    };
+    let prefs = ProfilePreferences {
+        preferred_audio_language: Some("en".into()),
+        ..Default::default()
+    };
+    let result = reusable_source_context(
+        &[torrentio, vidlink],
+        Some(&remembered),
+        None,
+        &prefs,
+        &RankingContext::default(),
+    )
+    .unwrap();
+    assert!(result.ready);
+    assert!(result.preferred);
+    assert_eq!(result.ids.first().map(String::as_str), Some("vidlink-1"));
+}
