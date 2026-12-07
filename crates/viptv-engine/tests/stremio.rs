@@ -15,6 +15,31 @@ fn manifest_catalogs_and_capabilities_are_independent() {
 }
 
 #[test]
+fn large_manifest_keeps_catalogs_past_64_and_grants_tail_search_capability() {
+    let mut catalogs: Vec<serde_json::Value> = (0..78)
+        .map(|i| serde_json::json!({"id": format!("cat.{i}"), "type": "movie", "name": format!("Cat {i}")}))
+        .collect();
+    catalogs.push(serde_json::json!({
+        "id": "search.movies",
+        "type": "movie",
+        "name": "Search Movies",
+        "extra": [{"name": "search", "isRequired": true}]
+    }));
+    let raw = serde_json::json!({
+        "id": "aiom",
+        "name": "AIOMetadata",
+        "version": "1.0.0",
+        "resources": ["catalog", "meta"],
+        "catalogs": catalogs
+    })
+    .to_string();
+    let parsed = parse_manifest(&raw).unwrap();
+    assert_eq!(parsed.catalogs.len(), 79);
+    assert!(parsed.capabilities.contains(&Capability::Discovery));
+    assert!(parsed.capabilities.contains(&Capability::Search));
+}
+
+#[test]
 fn catalog_projection_does_not_use_a_poster_as_landscape_or_merge_unrelated_ids() {
     let cards=cards(r#"{"metas":[{"id":"tt123","type":"movie","name":"A","poster":"https://images.example/poster"},{"id":"tt123","type":"movie","name":"A duplicate"},{"id":"tt124","type":"movie","name":"B","background":"https://images.example/backdrop"}]}"#,"addon:7").unwrap();
     assert_eq!(cards.len(), 2);
