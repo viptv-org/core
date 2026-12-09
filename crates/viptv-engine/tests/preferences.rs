@@ -213,3 +213,33 @@ fn remembered_source_reuse_defaults_true_round_trips_and_survives_older_clients(
     let kept = ProfilePreferences::from_update(legacy, &disabled).unwrap();
     assert!(kept.remembered_source_reuse);
 }
+#[test]
+fn source_selection_defaults_to_best_while_preserving_explicit_ask() {
+    let defaults = ProfilePreferences::default();
+    assert_eq!(defaults.source_selection, SourceSelection::Best);
+    let wire = serde_json::to_value(&defaults).unwrap();
+    assert_eq!(wire["source_selection"], "best");
+
+    let explicit_ask: ProfilePreferences = serde_json::from_value(serde_json::json!({
+        "preferred_audio_language": null,
+        "preferred_subtitle_language": null,
+        "subtitles_enabled": true,
+        "source_selection": "ask",
+        "max_quality_height": null
+    }))
+    .unwrap();
+    assert_eq!(explicit_ask.source_selection, SourceSelection::Ask);
+    assert_eq!(
+        serde_json::to_value(&explicit_ask).unwrap()["source_selection"],
+        "ask"
+    );
+
+    let omitted: ProfilePreferences = serde_json::from_value(serde_json::json!({
+        "preferred_audio_language": null,
+        "preferred_subtitle_language": null,
+        "subtitles_enabled": true,
+        "max_quality_height": null
+    }))
+    .unwrap();
+    assert_eq!(omitted.source_selection, SourceSelection::Best);
+}
