@@ -556,3 +556,91 @@ fn captured_addon_responses_report_the_dub_marker_they_write() {
         );
     }
 }
+
+#[test]
+fn debrid_cache_markers_containers_audio_codecs_ten_bit_and_size_bytes() {
+    for name in [
+        "[RD+] Torrentio\n4K",
+        "[TB+] Comet\n1080p",
+        "[AD+] MediaFusion",
+        "[PM+] Jackettio",
+        "[DL+] Annatar",
+        "[ED+] EasyDebrid",
+        "[OC+] Offcloud",
+        "Torrentio ⚡\n4K",
+    ] {
+        let f = facts(json!({
+            "name": name,
+            "title": "Movie.2024.2160p.WEB-DL.DDP5.1.Atmos.H.265-FLUX.mkv\n👤 42 💾 14.2 GB ⚙️ Site"
+        }));
+        assert_eq!(f.debrid_cached, Some(true), "{name}");
+        assert_eq!(f.container.as_deref(), Some("mkv"));
+        assert_eq!(f.audio_codecs, strings(&["eac3"]));
+        assert_eq!(f.size_bytes, Some((14.2_f64 * 1024.0 * 1024.0 * 1024.0).round() as u64));
+    }
+    for name in [
+        "[RD download] Torrentio\n4K",
+        "[TB download] Comet\n1080p",
+        "[AD download] MediaFusion",
+        "[PM download] Jackettio",
+        "[DL download] Annatar",
+        "[ED download] EasyDebrid",
+        "[Uncached] Debrid",
+        "Torrentio ⏳\n4K",
+    ] {
+        let f = facts(json!({
+            "name": name,
+            "title": "Movie.2024.1080p.WEB-DL.AAC2.0.H264.mp4\n👤 10 💾 1.45 GiB ⚙️ Site"
+        }));
+        assert_eq!(f.debrid_cached, Some(false), "{name}");
+        assert_eq!(f.container.as_deref(), Some("mp4"));
+        assert_eq!(f.audio_codecs, strings(&["aac"]));
+        assert_eq!(f.size_bytes, Some((1.45_f64 * 1024.0 * 1024.0 * 1024.0).round() as u64));
+    }
+    let unmarked = facts(json!({
+        "name": "Torrentio\n1080p",
+        "title": "Anime.01.1080p.Hi10P.x264.DTS-HD.MA.TrueHD.DD5.1.FLAC.Opus.MP3\n💾 850 MB",
+        "source_container": "mkv",
+        "behaviorHints": {"notWebReady": true}
+    }));
+    assert_eq!(unmarked.debrid_cached, None);
+    assert!(unmarked.video_ten_bit);
+    assert_eq!(unmarked.not_web_ready, Some(true));
+    assert_eq!(unmarked.container.as_deref(), Some("mkv"));
+    assert_eq!(
+        unmarked.audio_codecs,
+        strings(&["dts", "truehd", "ac3", "flac", "opus", "mp3"])
+    );
+    assert_eq!(unmarked.size_bytes, Some(850 * 1024 * 1024));
+}
+
+#[test]
+fn derived_base_layer_distinguishes_profile_5_from_profile_7_8_remux_and_cross_line_hdr() {
+    // Explicit Profile 5 with no HDR10 -> "none"
+    let p5 = facts(json!({
+        "name": "Torrentio\n4K DV",
+        "title": "Show.S01E01.2160p.ATVP.WEB-DL.DV.P5.DDP5.1.H.265-FLUX.mkv"
+    }));
+    assert_eq!(p5.dv_base_layer.as_deref(), Some("none"));
+
+    // Profile 8.1 -> "hdr10"
+    let p8 = facts(json!({
+        "name": "Torrentio\n4K DV",
+        "title": "Movie.2024.2160p.WEB-DL.DoVi.P8.1.HEVC-GRP.mkv"
+    }));
+    assert_eq!(p8.dv_base_layer.as_deref(), Some("hdr10"));
+
+    // Profile 7 / BluRay REMUX with DV on name line only -> "hdr10"
+    let remux = facts(json!({
+        "name": "Torrentio\n4K DV",
+        "title": "Movie.2024.2160p.UHD.BluRay.REMUX.HEVC.TrueHD-FraMeSToR.mkv"
+    }));
+    assert_eq!(remux.dv_base_layer.as_deref(), Some("hdr10"));
+
+    // DV on name line, HDR10 on title line -> "hdr10"
+    let cross_line = facts(json!({
+        "name": "Torrentio\n4K DV",
+        "title": "Movie.2024.2160p.WEB-DL.HDR10.H.265-GRP.mkv"
+    }));
+    assert_eq!(cross_line.dv_base_layer.as_deref(), Some("hdr10"));
+}

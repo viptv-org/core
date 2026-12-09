@@ -777,6 +777,7 @@ fn capability_names_validate_and_unknown_display_facts_are_carried() {
             codec: "eac3".into(),
             support: DecodeSupport::Unsupported,
         }],
+        ..Default::default()
     };
     assert!(device.validate().is_ok());
     let wire = serde_json::to_value(&RankingContext {
@@ -967,4 +968,160 @@ fn provider_affinity_is_wire_optional_and_validated() {
         };
         assert!(context.validate().is_err());
     }
+}
+
+#[test]
+fn tier_aware_ranking_prefers_direct_proxy_remux_audio_transcode_video_transcode_torrent() {
+    use viptv_engine::preferences::{candidate_warnings, predicted_delivery_tier};
+
+    let device = DeviceCapability {
+        max_height: Some(2160),
+        video_codecs: vec![
+            VideoCodecSupport {
+                codec: "avc".into(),
+                support: DecodeSupport::Supported,
+                max_height: Some(2160),
+            },
+            VideoCodecSupport {
+                codec: "hevc".into(),
+                support: DecodeSupport::Supported,
+                max_height: Some(2160),
+            },
+            VideoCodecSupport {
+                codec: "av1".into(),
+                support: DecodeSupport::Unknown,
+                max_height: None,
+            },
+        ],
+        audio_codecs: vec![
+            AudioCodecSupport {
+                codec: "aac".into(),
+                support: DecodeSupport::Supported,
+            },
+            AudioCodecSupport {
+                codec: "eac3".into(),
+                support: DecodeSupport::Supported,
+            },
+        ],
+        containers: vec!["mp4".into(), "hls_fmp4".into()],
+        can_play_direct: true,
+        max_bitrate_mbps: Some(35),
+        dolby_vision: DecodeSupport::Unsupported,
+        display_hdr: vec![HdrSupport {
+            hdr: "hdr10".into(),
+            support: DecodeSupport::Supported,
+        }],
+    };
+    assert!(device.validate().is_ok());
+
+    let direct = with("direct-mp4", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("hevc".into());
+        c.audio_codecs = langs(&["eac3"]);
+        c.container = Some("mp4".into());
+        c.clean_https = Some(true);
+        c.size_bytes = Some(14 * 1024 * 1024 * 1024);
+    });
+    let proxy = with("proxy-mp4", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("hevc".into());
+        c.audio_codecs = langs(&["aac"]);
+        c.container = Some("mp4".into());
+        c.clean_https = Some(false);
+        c.size_bytes = Some(14 * 1024 * 1024 * 1024);
+    });
+    let remux = with("remux-mkv", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("hevc".into());
+        c.audio_codecs = langs(&["eac3"]);
+        c.container = Some("mkv".into());
+        c.size_bytes = Some(15 * 1024 * 1024 * 1024);
+    });
+    let audio_tx = with("audio-tx-mkv", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("hevc".into());
+        c.audio_codecs = langs(&["truehd"]);
+        c.container = Some("mkv".into());
+        c.size_bytes = Some(18 * 1024 * 1024 * 1024);
+    });
+    let over_bitrate = with("remux-65gb", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("hevc".into());
+        c.audio_codecs = langs(&["eac3"]);
+        c.container = Some("mkv".into());
+        c.size_bytes = Some(65 * 1024 * 1024 * 1024);
+    });
+    let torrent = with("torrent-hevc", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("hevc".into());
+        c.audio_codecs = langs(&["aac"]);
+        c.delivery = Some("torrent".into());
+        c.seeders = Some(200);
+    });
+    let uncached = with("uncached-debrid", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("hevc".into());
+        c.audio_codecs = langs(&["aac"]);
+        c.container = Some("mp4".into());
+        c.debrid_cached = Some(false);
+    });
+    let hi10p = with("hi10p-avc", |c| {
+        c.quality_height = Some(2160);
+        c.video_codec = Some("avc".into());
+        c.video_ten_bit = true;
+        c.container = Some("mkv".into());
+    });
+
+    assert_eq!(predicted_delivery_tier(&direct, &device), "direct");
+    assert_eq!(predicted_delivery_tier(&proxy, &device), "proxy");
+    assert_eq!(predicted_delivery_tier(&remux, &device), "remux");
+    assert_eq!(predicted_delivery_tier(&audio_tx, &device), "audio_transcode");
+    assert_eq!(predicted_delivery_tier(&hi10p, &device), "video_transcode");
+    assert_eq!(predicted_delivery_tier(&torrent, &device), "torrent");
+
+    assert_eq!(candidate_warnings(&uncached, &device), vec!["uncached"]);
+    assert_eq!(candidate_warnings(&over_bitrate, &device), vec!["high_bitrate"]);
+
+    let ctx = RankingContext {
+        device: device.clone(),
+        gateway_available: Some(true),
+        ..Default::default()
+    };
+    let mut rows = vec![
+        uncached.clone(),
+        hi10p.clone(),
+        torrent.clone(),
+        over_bitrate.clone(),
+        audio_tx.clone(),
+        remux.clone(),
+        proxy.clone(),
+        direct.clone(),
+    ];
+    let ranking = rank_sources(&mut rows, &ProfilePreferences::default(), &ctx);
+    let ids: Vec<&str> = rows.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "direct-mp4",
+            "proxy-mp4",
+            "remux-mkv",
+            "audio-tx-mkv",
+            "torrent-hevc",
+            "remux-65gb",
+            "hi10p-avc",
+            "uncached-debrid"
+        ]
+    );
+    assert!(!ranking.best_match_ids.contains(&"uncached-debrid".to_string()));
+    assert_eq!(ranking.best_match_id.as_deref(), Some("direct-mp4"));
+
+    // Without gateway, torrents and Hi10P are hard-filtered out of best_match_ids.
+    let no_gw_ctx = RankingContext {
+        device,
+        gateway_available: Some(false),
+        ..Default::default()
+    };
+    let mut no_gw_rows = vec![torrent, hi10p, direct];
+    let no_gw_ranking = rank_sources(&mut no_gw_rows, &ProfilePreferences::default(), &no_gw_ctx);
+    assert_eq!(no_gw_ranking.best_match_ids, vec!["direct-mp4"]);
 }
