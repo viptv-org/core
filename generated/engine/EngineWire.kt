@@ -249,12 +249,12 @@ data class LibraryProvenance(
 
 @Serializable
 data class LibraryQuery(
-    val source: String,
-    val offset: Long,
-    val limit: Long,
-    val sort: String,
-    val show: String,
-    val type: String,
+    val source: String = "favorites",
+    val offset: Long = 0,
+    val limit: Long = 100,
+    val sort: String = "date_added",
+    val show: String = "all",
+    val type: String = "all",
     val status: String? = null,
     val genre: String? = null,
     val rated: String? = null,
@@ -354,7 +354,7 @@ data class LiveQuery(
     val connection_id: String? = null,
     val group_id: String? = null,
     val search: String? = null,
-    val offset: Long,
+    val offset: Long = 0,
     val limit: Long? = null,
     val page_size: Long? = null,
 )
@@ -532,8 +532,8 @@ data class SourceCandidate(
     val debrid_cached: Boolean? = null,
     val container: String? = null,
     val not_web_ready: Boolean? = null,
-    val audio_codecs: List<String>,
-    val video_ten_bit: Boolean,
+    val audio_codecs: List<String> = emptyList(),
+    val video_ten_bit: Boolean = false,
     val size_bytes: Long? = null,
     val clean_https: Boolean? = null,
 )
