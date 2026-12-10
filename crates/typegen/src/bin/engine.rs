@@ -1,6 +1,6 @@
 #[path = "../wire.rs"]
 mod wire;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crux_core::type_generation::facet::TypeRegistry;
 use facet_generate::Registry;
@@ -15,6 +15,12 @@ use viptv_engine::{capabilities::*, identity::*, presentation::*, profile::*, qu
 
 type RoundTrip = fn(Value) -> Option<Value>;
 type Defaults = BTreeMap<(String, String), String>;
+
+#[derive(Default)]
+struct SerdeDefaults {
+    kotlin: Defaults,
+    omitted_options: BTreeSet<(String, String)>,
+}
 
 fn round_trip<T: Serialize + DeserializeOwned>(value: Value) -> Option<Value> {
     serde_json::to_value(serde_json::from_value::<T>(value).ok()?).ok()
@@ -125,8 +131,8 @@ fn kotlin_default(owner: &str, field: &Named<F>, value: Option<&Value>) -> Strin
     }
 }
 
-fn defaults(registry: &Registry, roots: &[(String, RoundTrip)]) -> Defaults {
-    let mut out = Defaults::new();
+fn defaults(registry: &Registry, roots: &[(String, RoundTrip)]) -> SerdeDefaults {
+    let mut out = SerdeDefaults::default();
     for (root, round_trip) in roots {
         let name = registry.keys().find(|n| &n.name == root).expect(root);
         let mut structs = Vec::new();
@@ -151,10 +157,12 @@ fn defaults(registry: &Registry, roots: &[(String, RoundTrip)]) -> Defaults {
                     .remove(&field.name);
                 if let Some(back) = round_trip(value) {
                     let restored = back.pointer(&s.pointer).and_then(|o| o.get(&field.name));
-                    out.insert(
-                        (s.name.clone(), field.name.clone()),
-                        kotlin_default(&s.name, field, restored),
-                    );
+                    let key = (s.name.clone(), field.name.clone());
+                    out.kotlin
+                        .insert(key.clone(), kotlin_default(&s.name, field, restored));
+                    if restored.is_none() && matches!(field.value, F::Option(_)) {
+                        out.omitted_options.insert(key);
+                    }
                 }
             }
         }
@@ -162,8 +170,7 @@ fn defaults(registry: &Registry, roots: &[(String, RoundTrip)]) -> Defaults {
     out
 }
 
-fn kotlin(registry: &Registry, roots: &[(String, RoundTrip)]) -> String {
-    let defaults = defaults(registry, roots);
+fn kotlin(registry: &Registry, defaults: &Defaults) -> String {
     let mut kotlin = String::from(
         "// Generated from the Rust engine contracts.\npackage org.viptv.engine.wire\n\nimport kotlinx.serialization.Serializable\nimport kotlinx.serialization.SerialName\n\n",
     );
@@ -231,10 +238,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         QueryValue,
         MappingEvidence,
     ];
+    let serde = defaults(&registry, &roots);
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../generated/engine");
     std::fs::create_dir_all(&root)?;
-    std::fs::write(root.join("wire.ts"), wire::generate(&registry))?;
-    std::fs::write(root.join("EngineWire.kt"), kotlin(&registry, &roots))?;
+    std::fs::write(
+        root.join("wire.ts"),
+        wire::generate_with_optional(&registry, &serde.omitted_options),
+    )?;
+    std::fs::write(root.join("EngineWire.kt"), kotlin(&registry, &serde.kotlin))?;
     println!("Generated engine Kotlin and TypeScript contracts");
     Ok(())
 }
@@ -286,7 +297,8 @@ mod tests {
     fn generated() -> String {
         let (registry, roots) =
             (|| -> Result<_, Box<dyn std::error::Error>> { Ok(contracts![Outer]) })().unwrap();
-        kotlin(&registry, &roots)
+        let serde = defaults(&registry, &roots);
+        kotlin(&registry, &serde.kotlin)
     }
 
     #[test]
@@ -323,7 +335,8 @@ mod tests {
         let (registry, roots) =
             (|| -> Result<_, Box<dyn std::error::Error>> { Ok(contracts![SourceCandidate]) })()
                 .unwrap();
-        let fresh = kotlin(&registry, &roots);
+        let serde = defaults(&registry, &roots);
+        let fresh = kotlin(&registry, &serde.kotlin);
         for line in [
             "val audio_codecs: List<String> = emptyList(),",
             "val video_ten_bit: Boolean = false,",
@@ -332,6 +345,61 @@ mod tests {
             assert!(
                 out.contains(line),
                 "generated/engine/EngineWire.kt is stale: {line}"
+            );
+        }
+    }
+
+    #[test]
+    fn live_optional_fields_default_in_kotlin_and_ts() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generated/engine");
+        let kt = std::fs::read_to_string(root.join("EngineWire.kt")).unwrap();
+        let ts = std::fs::read_to_string(root.join("wire.ts")).unwrap();
+        let (registry, roots) = (|| -> Result<_, Box<dyn std::error::Error>> {
+            Ok(contracts![viptv_engine::live::LivePage])
+        })()
+        .unwrap();
+        let serde = defaults(&registry, &roots);
+        let fresh_kt = kotlin(&registry, &serde.kotlin);
+        let fresh_ts = wire::generate_with_optional(&registry, &serde.omitted_options);
+        for line in [
+            "val mode: String? = null,",
+            "val lineup_id: String? = null,",
+            "val hidden_group_count: Long? = null,",
+            "val adult_filtered: Boolean? = null,",
+            "val source_count: Long? = null,",
+            "val health: String? = null,",
+            "val quality_label: String? = null,",
+            "val epg_source: String? = null,",
+            "val hidden: Boolean? = null,",
+            "val is_adult: Boolean? = null,",
+            "val connection_id: String? = null,",
+            "val channel_count: Long? = null,",
+        ] {
+            assert!(fresh_kt.contains(line), "missing `{line}` in fresh Kotlin");
+            assert!(
+                kt.contains(line),
+                "generated/engine/EngineWire.kt is stale: {line}"
+            );
+        }
+        for snippet in [
+            "readonly mode?: string",
+            "readonly lineup_id?: string",
+            "readonly hidden_group_count?: number",
+            "readonly adult_filtered?: boolean",
+            "readonly source_count?: number",
+            "readonly health?: string",
+            "readonly quality_label?: string",
+            "readonly epg_source?: string",
+            "readonly hidden?: boolean",
+            "readonly is_adult?: boolean",
+            "readonly connection_id?: string",
+            "readonly channel_count?: number",
+        ] {
+            assert!(fresh_ts.contains(snippet), "missing `{snippet}` in fresh TS");
+            assert!(
+                ts.contains(snippet),
+                "generated/engine/wire.ts is stale: {snippet}"
             );
         }
     }

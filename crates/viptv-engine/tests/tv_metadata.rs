@@ -1,41 +1,72 @@
+#[cfg(feature = "runtime")]
 use serde_json::json;
-use viptv_engine::{presentation::*, search, simkl};
-#[test]
-fn anime_search_subtype_and_detail_type_share_canonical_identity_and_category() {
-    let search = simkl::card(
-        &json!({"title":"Naruto","endpoint_type":"anime","type":"tv","ids":{"simkl_id":123}}),
-        "anime",
-    )
-    .unwrap();
-    let detail = simkl::card(
-        &json!({"title":"Naruto","type":"anime","anime_type":"tv","ids":{"simkl":123}}),
-        "anime",
-    )
-    .unwrap();
-    assert_eq!(search.identity, detail.identity);
-    assert_eq!(search.category.as_deref(), Some("anime"));
-    assert_eq!(search.identity.kind, "series");
-    let movie=simkl::card(&json!({"title":"Naruto movie","type":"movie","endpoint_type":"anime","ids":{"simkl_id":124}}),"anime").unwrap();
-    assert_eq!(movie.identity.kind, "movie");
-    assert_eq!(movie.category.as_deref(), Some("anime"));
-    assert!(
-        simkl::card(
-            &json!({"title":"Wrong","type":"anime","endpoint_type":"anime","ids":{"simkl_id":125}}),
-            "tv"
-        )
-        .is_err()
-    );
+#[cfg(feature = "runtime")]
+use viptv_engine::identity::ExternalId;
+use viptv_engine::{
+    identity::{EpisodeCoordinates, MediaIdentity},
+    presentation::*,
+    search,
+};
+
+fn card(kind: &str, id: &str, title: &str) -> Card {
+    Card {
+        metadata_origin: None,
+        identity: MediaIdentity {
+            id: id.into(),
+            kind: kind.into(),
+            ids: vec![],
+            episode: None,
+            edition: None,
+        },
+        category: Some(kind.into()),
+        metadata: Some(CardMetadata::default()),
+        provider_id: "stremio".into(),
+        title: title.into(),
+        subtitle: None,
+        description: None,
+        poster: None,
+        landscape: None,
+        logo: None,
+        progress: None,
+        badges: vec![],
+        parent_identity: None,
+        added_at_millis: None,
+        released_at_millis: None,
+        released_at_date: None,
+    }
 }
+
+fn episode_card(parent: &Card, season: u32, episode: u32, title: &str) -> Card {
+    let mut card = parent.clone();
+    card.parent_identity = Some(parent.identity.clone());
+    card.identity.id = format!("{}:{season}:{episode}", parent.identity.id);
+    card.identity.episode = Some(EpisodeCoordinates {
+        order: "aired".into(),
+        season: Some(season),
+        episode,
+    });
+    card.title = title.into();
+    card.subtitle = Some(format!("S{season} E{episode}"));
+    card.description = None;
+    card
+}
+
 #[test]
 fn merged_search_ranks_exact_title_then_real_popularity_and_aliases() {
-    let c = |title: &str, id: u64, votes: u64| {
-        simkl::card(&json!({"title":title,"ids":{"simkl":id},"ratings":{"imdb":{"rating":8.4,"votes":votes}}}),"movie").unwrap()
+    let c = |title: &str, id: &str, votes: u64| {
+        let mut item = card("movie", id, title);
+        item.metadata = Some(CardMetadata {
+            rating: Some(8.4),
+            rating_votes: Some(votes),
+            ..Default::default()
+        });
+        item
     };
     let mut cards = vec![
-        c("Naruto OVA", 1, 300),
-        c("Naruto", 2, 4),
-        c("Naruto", 3, 150000),
-        c("Other", 4, 1000000),
+        c("Naruto OVA", "tt0000001", 300),
+        c("Naruto", "tt0000002", 4),
+        c("Naruto", "tt0000003", 150000),
+        c("Other", "tt0000004", 1000000),
     ];
     search::rank(&mut cards, "  NARUTO ");
     assert_eq!(
@@ -43,33 +74,20 @@ fn merged_search_ranks_exact_title_then_real_popularity_and_aliases() {
             .iter()
             .map(|c| c.identity.id.as_str())
             .collect::<Vec<_>>(),
-        vec![
-            "simkl:movie:3",
-            "simkl:movie:2",
-            "simkl:movie:1",
-            "simkl:movie:4"
-        ]
+        vec!["tt0000003", "tt0000002", "tt0000001", "tt0000004"]
     );
 }
-#[test]
-fn recommendations_use_documented_categories_and_deduplicate_without_self() {
-    let related = json!({"users_recommendations":[{"title":"Naruto","type":"anime","anime_type":"tv","ids":{"simkl":1}},{"title":"Other","type":"anime","anime_type":"movie","ids":{"simkl":2}}],"similar":[{"title":"Other","type":"anime","anime_type":"movie","ids":{"simkl":2}}],"relations":[{"title":"Sequel","anime_type":"tv","ids":{"simkl":3}}]});
-    let cards = simkl::recommendations(&related, "anime", "simkl:anime:1");
-    assert_eq!(cards.len(), 2);
-    assert_eq!(cards[0].identity.kind, "movie");
-    assert_eq!(cards[1].identity.kind, "series");
-}
+
 #[cfg(feature = "runtime")]
 #[test]
 fn initial_hero_is_trending_and_never_personal_even_if_only_personal_rows_exist() {
-    let c = |id| {
-        simkl::card(
-            &json!({"title":"Title","ids":{"simkl":id},"fanart":"12/345"}),
-            "movie",
-        )
-        .unwrap()
+    let c = |id: &str| {
+        let mut item = card("movie", id, "Title");
+        item.landscape = Some("https://images.example/fanart.jpg".into());
+        item
     };
-    let row = |id: &str, provider: &str, card: Card| HomeRow {browse:None,
+    let row = |id: &str, provider: &str, card: Card| HomeRow {
+        browse: None,
         id: id.into(),
         title: id.into(),
         provider_id: provider.into(),
@@ -79,40 +97,22 @@ fn initial_hero_is_trending_and_never_personal_even_if_only_personal_rows_exist(
         message: None,
     };
     let rows = vec![
-        row("continue", "library", c(1)),
-        row("other", "stremio", c(2)),
-        row("simkl:movie:trending", "simkl", c(3)),
+        row("continue", "library", c("tt0000001")),
+        row("other", "stremio", c("tt0000002")),
+        row("addon:movie:trending", "stremio", c("tt0000003")),
     ];
     assert_eq!(
         viptv_engine::home::select_hero(&rows).unwrap().identity.id,
-        "simkl:movie:3"
+        "tt0000003"
     );
     assert!(viptv_engine::home::select_hero(&rows[..1]).is_none());
 }
-#[test]
-fn anime_episodes_use_only_provider_asserted_tvdb_coordinates() {
-    let parent=simkl::card(&json!({"title":"Naruto","type":"anime","anime_type":"tv","ids":{"simkl":1,"imdb":"tt0409591"}}),"anime").unwrap();
-    let cards=simkl::episodes(&json!([{"title":"Mapped","type":"episode","aired":true,"episode":200,"tvdb":{"season":5,"episode":20},"ids":{"simkl_id":2}},{"title":"Unmapped","type":"episode","episode":201,"ids":{"simkl_id":3}},{"title":"Not aired","type":"episode","aired":false,"tvdb":{"season":5,"episode":21},"ids":{"simkl_id":4}}]),&parent).unwrap();
-    assert_eq!(cards.len(), 1);
-    assert_eq!(cards[0].identity.id, "simkl:anime:1:5:20");
-    assert_eq!(
-        simkl::source_identity(&parent, Some(&cards[0])).unwrap().id,
-        "tt0409591:5:20"
-    );
-}
+
 #[test]
 fn continue_episode_uses_parent_title_and_logo_without_changing_exact_episode_or_resume() {
-    let parent = simkl::card(
-        &json!({"title":"Parent Show","ids":{"simkl":42},"overview":"Parent overview"}),
-        "tv",
-    )
-    .unwrap();
-    let mut episode = simkl::episodes(
-        &json!([{"title":"Pilot","season":1,"episode":1,"ids":{"simkl":43}}]),
-        &parent,
-    )
-    .unwrap()
-    .remove(0);
+    let mut parent = card("series", "tt0000042", "Parent Show");
+    parent.description = Some("Parent overview".into());
+    let mut episode = episode_card(&parent, 1, 1, "Pilot");
     episode.progress = Some(0.4);
     episode.subtitle = Some("20m left".into());
     let original = episode.identity.clone();
@@ -123,17 +123,17 @@ fn continue_episode_uses_parent_title_and_logo_without_changing_exact_episode_or
     assert_eq!(enriched.subtitle.as_deref(), Some("20m left"));
     assert_eq!(enriched.description.as_deref(), Some("Parent overview"));
 }
+
 #[cfg(feature = "runtime")]
 #[test]
 fn five_featured_titles_round_robin_trending_categories_and_exclude_personal_rows() {
-    let card = |category: &str, id| {
-        simkl::card(
-            &json!({"title":"Trending title","ids":{"simkl":id},"fanart":"12/345"}),
-            category,
-        )
-        .unwrap()
+    let c = |kind: &str, id: &str| {
+        let mut item = card(kind, id, "Trending title");
+        item.landscape = Some("https://images.example/fanart.jpg".into());
+        item
     };
-    let row = |id: &str, provider: &str, cards: Vec<Card>| HomeRow {browse:None,
+    let row = |id: &str, provider: &str, cards: Vec<Card>| HomeRow {
+        browse: None,
         id: id.into(),
         title: id.into(),
         provider_id: provider.into(),
@@ -143,22 +143,22 @@ fn five_featured_titles_round_robin_trending_categories_and_exclude_personal_row
         message: None,
     };
     let rows = vec![
-        row("continue", "library", vec![card("tv", 900)]),
-        row("favorites", "library", vec![card("movie", 901)]),
+        row("continue", "library", vec![c("series", "tt0000900")]),
+        row("favorites", "library", vec![c("movie", "tt0000901")]),
         row(
-            "simkl:movie:trending",
-            "simkl",
-            vec![card("movie", 1), card("movie", 2)],
+            "addon:movie:trending",
+            "stremio",
+            vec![c("movie", "tt0000001"), c("movie", "tt0000002")],
         ),
         row(
-            "simkl:tv:trending",
-            "simkl",
-            vec![card("tv", 3), card("tv", 4)],
+            "addon:series:trending",
+            "stremio",
+            vec![c("series", "tt0000003"), c("series", "tt0000004")],
         ),
         row(
-            "simkl:anime:trending",
-            "simkl",
-            vec![card("anime", 5), card("anime", 6)],
+            "addon:anime:trending",
+            "stremio",
+            vec![c("series", "tt0000005"), c("series", "tt0000006")],
         ),
     ];
     let featured = viptv_engine::home::select_featured(&rows);
@@ -168,11 +168,11 @@ fn five_featured_titles_round_robin_trending_categories_and_exclude_personal_row
             .map(|c| c.identity.id.as_str())
             .collect::<Vec<_>>(),
         vec![
-            "simkl:movie:1",
-            "simkl:tv:3",
-            "simkl:anime:5",
-            "simkl:movie:2",
-            "simkl:tv:4"
+            "tt0000001",
+            "tt0000003",
+            "tt0000005",
+            "tt0000002",
+            "tt0000004"
         ]
     );
     assert_eq!(
@@ -180,27 +180,21 @@ fn five_featured_titles_round_robin_trending_categories_and_exclude_personal_row
         featured[0].identity
     );
 }
+
 #[cfg(feature = "runtime")]
 #[test]
 fn featured_titles_are_unique_never_live_or_episodes_and_old_home_payloads_default_empty() {
-    let parent = simkl::card(
-        &json!({"title":"Show","ids":{"simkl":1},"fanart":"12/345"}),
-        "tv",
-    )
-    .unwrap();
-    let episode = simkl::episodes(
-        &json!([{"title":"Pilot","season":1,"episode":1,"ids":{"simkl":2}}]),
-        &parent,
-    )
-    .unwrap()
-    .remove(0);
+    let mut parent = card("series", "tt0000001", "Show");
+    parent.landscape = Some("https://images.example/fanart.jpg".into());
+    let episode = episode_card(&parent, 1, 1, "Pilot");
     let live = viptv_engine::live::live_card(
         "channel".into(),
         "Live".into(),
         Some("https://image.example/live.png".into()),
         "live".into(),
     );
-    let row = HomeRow {browse:None,
+    let row = HomeRow {
+        browse: None,
         id: "provider:top".into(),
         title: "Trending".into(),
         provider_id: "provider".into(),
@@ -212,16 +206,32 @@ fn featured_titles_are_unique_never_live_or_episodes_and_old_home_payloads_defau
     let featured = viptv_engine::home::select_featured(&[row]);
     assert_eq!(featured.len(), 1);
     assert_eq!(featured[0].identity, parent.identity);
-    let old:HomeSnapshot=serde_json::from_value(json!({"scope":{"connection_id":"local","account_id":"local","profile_id":"default","revision":0},"revision":0,"hero":null,"rows":[],"complete":true})).unwrap();
+    let old: HomeSnapshot = serde_json::from_value(json!({"scope":{"connection_id":"local","account_id":"local","profile_id":"default","revision":0},"revision":0,"hero":null,"rows":[],"complete":true})).unwrap();
     assert!(old.featured.is_empty());
 }
-#[cfg(feature="runtime")]
+
+#[cfg(feature = "runtime")]
 #[test]
-fn featured_shortlist_prefers_real_artwork_mapping_without_fetching_every_title(){
- let unknown=simkl::card(&json!({"title":"Unmapped","ids":{"simkl":1},"fanart":"12/345"}),"anime").unwrap();let known=simkl::card(&json!({"title":"Mapped","ids":{"simkl":2,"imdb":"tt123"},"fanart":"12/345"}),"anime").unwrap();let row=HomeRow {browse:None,id:"simkl:anime:trending".into(),title:"Trending Anime".into(),provider_id:"simkl".into(),state:RowState::Ready,cards:vec![unknown,known],next_cursor:None,message:None};let featured=viptv_engine::home::select_featured(&[row]);assert_eq!(featured[0].title,"Mapped");assert_eq!(featured.len(),2);
-}
-#[test]
-fn trending_structured_release_date_and_runtime_normalize_without_extra_detail_requests(){
- let card=simkl::card(&json!({"title":"Movie","ids":{"simkl":1},"release_date":"07/29/2026","runtime":"2h 25m"}),"movie").unwrap();let metadata=card.metadata.unwrap();assert_eq!(metadata.year,Some(2026));assert_eq!(metadata.runtime_minutes,Some(145));assert_eq!(card.subtitle.as_deref(),Some("2026"));
- let card=simkl::card(&json!({"title":"Unknown","ids":{"simkl":2},"release_date":"02/31/2026","runtime":"N/A"}),"movie").unwrap();assert!(card.metadata.unwrap().year.is_none());
+fn featured_shortlist_prefers_real_artwork_mapping_without_fetching_every_title() {
+    let mut unknown = card("series", "opaque:1", "Unmapped");
+    unknown.landscape = Some("https://images.example/fanart.jpg".into());
+    let mut known = card("series", "opaque:2", "Mapped");
+    known.landscape = Some("https://images.example/fanart.jpg".into());
+    known.identity.ids.push(ExternalId {
+        namespace: "imdb".into(),
+        value: "tt123".into(),
+    });
+    let row = HomeRow {
+        browse: None,
+        id: "addon:anime:trending".into(),
+        title: "Trending Anime".into(),
+        provider_id: "stremio".into(),
+        state: RowState::Ready,
+        cards: vec![unknown, known],
+        next_cursor: None,
+        message: None,
+    };
+    let featured = viptv_engine::home::select_featured(&[row]);
+    assert_eq!(featured[0].title, "Mapped");
+    assert_eq!(featured.len(), 2);
 }
