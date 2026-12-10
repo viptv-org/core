@@ -85,6 +85,9 @@ fn channel_numbers_prefer_the_provider_and_fall_back_to_position() {
         channel_numbers([Some(3778), None, Some(7), Some(7), None]),
         vec![3778, 2, 7, 4, 5]
     );
+    assert_eq!(channel_numbers([Some(2), None]), vec![2, 3]);
+    assert_eq!(channel_numbers([None, Some(1), None, Some(4)]), vec![2, 1, 3, 4]);
+    assert_eq!(channel_numbers([Some(3), Some(3), Some(4), None]), vec![3, 2, 4, 5]);
     assert_eq!(provider_channel_number(Some(" 12 ")), Some(12));
     assert_eq!(provider_channel_number(Some("0")), None);
     assert_eq!(provider_channel_number(Some("abc")), None);
