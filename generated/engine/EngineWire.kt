@@ -347,6 +347,7 @@ data class LiveProgram(
     val description: String? = null,
     val start_millis: Long,
     val end_millis: Long,
+    val new: Boolean = false,
 )
 
 @Serializable
