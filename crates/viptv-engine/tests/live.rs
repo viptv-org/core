@@ -78,3 +78,41 @@ fn xtream_parses_every_stream_of_a_large_feed() {
     assert_eq!(channels.len(), 20_000);
     assert_eq!(channels[19_999].stream_id.as_deref(), Some("19999"));
 }
+
+#[test]
+fn channel_numbers_prefer_the_provider_and_fall_back_to_position() {
+    assert_eq!(
+        channel_numbers([Some(3778), None, Some(7), Some(7), None]),
+        vec![3778, 2, 7, 4, 5]
+    );
+    assert_eq!(provider_channel_number(Some(" 12 ")), Some(12));
+    assert_eq!(provider_channel_number(Some("0")), None);
+    assert_eq!(provider_channel_number(Some("abc")), None);
+    assert_eq!(provider_channel_number(None), None);
+}
+
+#[test]
+fn xtream_channels_carry_the_provider_number_or_their_position() {
+    let configuration = XtreamConfiguration {
+        server_url: "https://provider.example".into(),
+        username: "fixture-user".into(),
+        password: "fixture-password".into(),
+    };
+    let raw = r#"[{"stream_id":1,"name":"One","num":3778},{"stream_id":2,"name":"Two"},{"stream_id":3,"name":"Three","num":"3778"},{"stream_id":4,"name":"Four","num":"9"}]"#;
+    let numbers: Vec<u32> = parse_xtream(raw, "xtream:opaque", &configuration)
+        .unwrap()
+        .iter()
+        .map(|c| c.channel.number)
+        .collect();
+    assert_eq!(numbers, vec![3778, 2, 3, 9]);
+}
+
+#[test]
+fn m3u_channels_carry_tvg_chno_or_their_position() {
+    let base = url::Url::parse("https://provider.example/list.m3u").unwrap();
+    let body = "#EXTM3U\n#EXTINF:-1 tvg-id=\"a\" tvg-chno=\"12\",A\nhttps://media.example/a.m3u8\n#EXTINF:-1 tvg-id=\"b\",B\nhttps://media.example/b.m3u8\n#EXTINF:-1 tvg-id=\"a\" tvg-chno=\"12\",A\nhttps://media.example/a2.m3u8\n#EXTINF:-1 tvg-id=\"c\" tvg-chno=\"12\",C\nhttps://media.example/c.m3u8\n";
+    let channels = parse_m3u(body, &base, "m3u:opaque").unwrap();
+    let numbers: Vec<u32> = channels.iter().map(|c| c.channel.number).collect();
+    assert_eq!(numbers, vec![12, 2, 3]);
+    assert_eq!(serde_json::to_value(&channels[0].channel).unwrap()["number"], 12);
+}
