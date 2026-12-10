@@ -528,6 +528,13 @@ data class SourceCandidate(
     val dv_base_layer: String? = null,
     val binge_group: String? = null,
     val source_fingerprint: String? = null,
+    val debrid_cached: Boolean? = null,
+    val container: String? = null,
+    val not_web_ready: Boolean? = null,
+    val audio_codecs: List<String>,
+    val video_ten_bit: Boolean,
+    val size_bytes: Long? = null,
+    val clean_https: Boolean? = null,
 )
 
 @Serializable

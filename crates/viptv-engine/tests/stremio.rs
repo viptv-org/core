@@ -173,3 +173,76 @@ fn large_title_detail_pages_have_bounded_limits_stable_season_offsets_and_exact_
  let terminal=viptv_engine::stremio::detail_page(&body,"addon","series","large-parent",1490,96).unwrap();assert_eq!(terminal.episodes.len(),10);assert!(terminal.next_cursor.is_none());assert!(viptv_engine::stremio::detail_page(&body,"addon","series","large-parent",1500,1).unwrap().episodes.is_empty());
  for limit in [0,129,usize::MAX]{assert!(viptv_engine::stremio::detail_page(&body,"addon","series","large-parent",0,limit).is_err());}
 }
+
+#[test]
+fn pure_tracking_manifest_is_valid_and_keeps_resource_scopes() {
+    let m = parse_manifest(r#"{"id":"org.example.tracker","name":"Tracker","version":"1.0.0","types":["movie","series"],"catalogs":[],"resources":[{"name":"player","types":["movie","series"],"idPrefixes":["tt"]},{"name":"library","types":["series"],"idPrefixes":["tt","kitsu:"]}]}"#).unwrap();
+    assert_eq!(m.capabilities, vec![Capability::Tracking]);
+    assert_eq!(
+        m.tracking,
+        vec![
+            TrackingResource {
+                events: TrackingEvents::Player,
+                types: Some(vec!["movie".into(), "series".into()]),
+                id_prefixes: Some(vec!["tt".into()]),
+            },
+            TrackingResource {
+                events: TrackingEvents::Library,
+                types: Some(vec!["series".into()]),
+                id_prefixes: Some(vec!["tt".into(), "kitsu:".into()]),
+            },
+        ]
+    );
+    assert!(m.wants_tracking(TrackingEvents::Player, "series", "tt0898266:9:17"));
+    assert!(!m.wants_tracking(TrackingEvents::Player, "tv", "tt0898266"));
+    assert!(!m.wants_tracking(TrackingEvents::Player, "movie", "kitsu:1"));
+    assert!(m.wants_tracking(TrackingEvents::Library, "series", "kitsu:1"));
+    assert!(!m.wants_tracking(TrackingEvents::Library, "movie", "tt1"));
+}
+
+#[test]
+fn mixed_manifest_adds_tracking_beside_other_capabilities() {
+    let m = parse_manifest(r#"{"id":"a","name":"Mixed","version":"1","types":["movie"],"idPrefixes":["tt"],"resources":["stream","player"]}"#).unwrap();
+    assert_eq!(m.capabilities, vec![Capability::Sources, Capability::Tracking]);
+    assert_eq!(
+        m.tracking,
+        vec![TrackingResource {
+            events: TrackingEvents::Player,
+            types: Some(vec!["movie".into()]),
+            id_prefixes: Some(vec!["tt".into()]),
+        }]
+    );
+    assert!(!m.wants_tracking(TrackingEvents::Library, "movie", "tt1"));
+}
+
+#[test]
+fn object_tracking_resources_fall_back_to_manifest_scopes() {
+    let m = parse_manifest(r#"{"id":"a","name":"Fallback","version":"1","types":["movie","series"],"idPrefixes":["tt"],"resources":[{"name":"player","types":["movie"]},{"name":"library","idPrefixes":["kitsu:"]}]}"#).unwrap();
+    assert_eq!(m.tracking[0].types, Some(vec!["movie".into()]));
+    assert_eq!(m.tracking[0].id_prefixes, Some(vec!["tt".into()]));
+    assert_eq!(
+        m.tracking[1].types,
+        Some(vec!["movie".into(), "series".into()])
+    );
+    assert_eq!(m.tracking[1].id_prefixes, Some(vec!["kitsu:".into()]));
+
+    let open = parse_manifest(r#"{"id":"a","name":"Open","version":"1","resources":["library"]}"#).unwrap();
+    assert!(open.wants_tracking(TrackingEvents::Library, "anime", "anything"));
+}
+
+#[test]
+fn unknown_resources_are_ignored_and_never_make_a_manifest_valid() {
+    let m = parse_manifest(r#"{"id":"a","name":"Mixed","version":"1","resources":["meta","addon_catalog",{"name":"scrobble"},7,{"name":"player"},"player"]}"#).unwrap();
+    assert_eq!(m.capabilities, vec![Capability::Metadata, Capability::Tracking]);
+    assert_eq!(m.tracking.len(), 1);
+    assert!(parse_manifest(r#"{"id":"a","name":"Unknown","version":"1","resources":["addon_catalog",{"name":"scrobble"}]}"#).is_err());
+}
+
+#[test]
+fn stremio_plugin_accepts_tracking_assignments() {
+    let stremio = viptv_engine::capabilities::builtins()
+        .into_iter()
+        .find(|p| p.id == "stremio")
+        .unwrap();
+    assert!(stremio.capabilities.contains(&Capability::Tracking));
+}
