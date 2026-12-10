@@ -65,6 +65,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         " = emptyList()"
                     } else if name.name == "SourceCandidate" && matches!(f.name.as_str(), "three_d" | "subbed") {
                         " = false"
+                    } else if name.name == "LiveChannel" && f.name == "number" {
+                        " = 0"
                     } else {
                         ""
                     };
