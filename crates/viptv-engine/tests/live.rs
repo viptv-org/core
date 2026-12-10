@@ -119,3 +119,86 @@ fn m3u_channels_carry_tvg_chno_or_their_position() {
     assert_eq!(numbers, vec![12, 2, 3]);
     assert_eq!(serde_json::to_value(&channels[0].channel).unwrap()["number"], 12);
 }
+
+#[test]
+fn live_wire_optional_fields_default_on_legacy_json_and_omit_when_none() {
+    let legacy_group: LiveGroup = serde_json::from_str(r#"{"id":"g1","label":"News"}"#).unwrap();
+    assert_eq!(legacy_group.hidden, None);
+    assert_eq!(legacy_group.is_adult, None);
+    assert_eq!(legacy_group.connection_id, None);
+    assert_eq!(legacy_group.channel_count, None);
+    let group_json = serde_json::to_value(&legacy_group).unwrap();
+    for key in ["hidden", "is_adult", "connection_id", "channel_count"] {
+        assert!(group_json.get(key).is_none(), "{key}");
+    }
+
+    let legacy_page: LivePage = serde_json::from_str(
+        r#"{"channels":[],"groups":[],"connections":[],"next_cursor":null,"complete":true,"availability":"Available","reason":null}"#,
+    )
+    .unwrap();
+    assert_eq!(legacy_page.mode, None);
+    assert_eq!(legacy_page.lineup_id, None);
+    assert_eq!(legacy_page.hidden_group_count, None);
+    assert_eq!(legacy_page.adult_filtered, None);
+    let page_json = serde_json::to_value(&legacy_page).unwrap();
+    for key in ["mode", "lineup_id", "hidden_group_count", "adult_filtered"] {
+        assert!(page_json.get(key).is_none(), "{key}");
+    }
+
+    let full_page = LivePage {
+        channels: vec![LiveChannel {
+            id: "ch:1".into(),
+            connection_id: "m3u:1".into(),
+            card: live_card("ch:1".into(), "News HD".into(), None, "m3u:1".into()),
+            group_id: Some("g1".into()),
+            group_name: Some("News".into()),
+            group_ids: vec!["g1".into()],
+            number: 1,
+            display_name: Some("News".into()),
+            source_count: Some(3),
+            health: Some("alive".into()),
+            quality_label: Some("1080p".into()),
+            epg_source: Some("xmltv".into()),
+        }],
+        groups: vec![LiveGroup {
+            id: "g1".into(),
+            label: "News".into(),
+            hidden: Some(false),
+            is_adult: Some(false),
+            connection_id: Some("m3u:1".into()),
+            channel_count: Some(42),
+        }],
+        connections: vec![],
+        next_cursor: None,
+        complete: true,
+        availability: viptv_engine::capabilities::Availability::Available,
+        reason: None,
+        mode: Some("lineup".into()),
+        lineup_id: Some("lineup:main".into()),
+        hidden_group_count: Some(2),
+        adult_filtered: Some(true),
+    };
+    let round_tripped: LivePage =
+        serde_json::from_str(&serde_json::to_string(&full_page).unwrap()).unwrap();
+    assert_eq!(round_tripped.mode.as_deref(), Some("lineup"));
+    assert_eq!(round_tripped.lineup_id.as_deref(), Some("lineup:main"));
+    assert_eq!(round_tripped.hidden_group_count, Some(2));
+    assert_eq!(round_tripped.adult_filtered, Some(true));
+    assert_eq!(round_tripped.channels[0].source_count, Some(3));
+    assert_eq!(round_tripped.channels[0].health.as_deref(), Some("alive"));
+    assert_eq!(
+        round_tripped.channels[0].quality_label.as_deref(),
+        Some("1080p")
+    );
+    assert_eq!(
+        round_tripped.channels[0].epg_source.as_deref(),
+        Some("xmltv")
+    );
+    assert_eq!(round_tripped.groups[0].hidden, Some(false));
+    assert_eq!(round_tripped.groups[0].is_adult, Some(false));
+    assert_eq!(
+        round_tripped.groups[0].connection_id.as_deref(),
+        Some("m3u:1")
+    );
+    assert_eq!(round_tripped.groups[0].channel_count, Some(42));
+}

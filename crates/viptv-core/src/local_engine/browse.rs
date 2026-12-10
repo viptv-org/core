@@ -39,7 +39,7 @@ impl LocalEngine {
             .into_iter()
             .filter(|c| {
                 c.enabled
-                    && c.plugin_id == profile.browsing_plugin
+                    && c.plugin_id == profile.browsing_plugin()
                     && profile
                         .assignments
                         .iter()
@@ -186,7 +186,7 @@ impl LocalEngine {
             }]
         };
         let state = |enabled: bool| json!({"availability":if enabled{"Available"}else{"NeedsConfiguration"},"message":if enabled{None}else{Some("Enable this capability for the selected profile")}});
-        serde_json::to_string(&json!({"provider_id":profile.browsing_plugin,"media_types":kinds,"controls":controls,"catalogs":catalogs,"discovery":state(!discovery.is_empty()),"search":state(!search.is_empty()),"filters":state(!catalogs.is_empty()),"calendar":{"availability":"Unsupported","message":"Calendar is not available for Stremio addons"}})).map_err(|_|CoreError::Bridge)
+        serde_json::to_string(&json!({"provider_id":profile.browsing_plugin(),"media_types":kinds,"controls":controls,"catalogs":catalogs,"discovery":state(!discovery.is_empty()),"search":state(!search.is_empty()),"filters":state(!catalogs.is_empty()),"calendar":{"availability":"Unsupported","message":"Calendar is not available for Stremio addons"}})).map_err(|_|CoreError::Bridge)
     }
     pub fn project_discover(
         &self,
