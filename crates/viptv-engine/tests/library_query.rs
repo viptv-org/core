@@ -12,6 +12,7 @@ use viptv_engine::{
 fn test_card(kind: &str, id: &str, title: &str, genres: Vec<&str>) -> Card {
     Card {
         metadata_origin: None,
+        direct_play: false,
         identity: MediaIdentity {
             id: id.into(),
             kind: kind.into(),

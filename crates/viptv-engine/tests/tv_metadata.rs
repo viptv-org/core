@@ -11,6 +11,7 @@ use viptv_engine::{
 fn card(kind: &str, id: &str, title: &str) -> Card {
     Card {
         metadata_origin: None,
+        direct_play: false,
         identity: MediaIdentity {
             id: id.into(),
             kind: kind.into(),

@@ -32,6 +32,7 @@ fn titled_card(id: &str, title: &str) -> Card {
         category:None,
         metadata:None,
         metadata_origin:None,
+        direct_play: false,
     }
 }
 
