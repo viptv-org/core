@@ -36,7 +36,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let dir = std::env::temp_dir().join(format!("viptv-profile-cleanup-{}", uuid::Uuid::new_v4()));
     let secrets = Arc::new(Secrets::default());
-    let engine = LocalEngine::without_default_addons(
+    let engine = LocalEngine::new(
         dir.join("local.sqlite").to_string_lossy().into(),
         secrets.clone(),
     )

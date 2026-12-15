@@ -72,7 +72,7 @@ fn warm_home_retries_only_failed_rows_and_search_never_populates_home_cache() {
 #[test]
 fn subtitle_capabilities_are_profile_scoped_and_selections_expire_on_configuration_change() {
     let dir = std::env::temp_dir().join(format!("viptv-subtitles-{}", uuid::Uuid::new_v4()));
-    let engine = LocalEngine::without_default_addons(
+    let engine = LocalEngine::new(
         dir.join("local.sqlite").to_string_lossy().into(),
         Arc::new(MemorySecrets::default()),
     )
@@ -352,7 +352,7 @@ fn featured_batch_enriches_five_and_deduplicates_continue_parent_in_same_request
 
 #[test]
 fn native_cached_detail_pages_new_seasons_from_one_scoped_body_and_validates_authority(){
- let dir=std::env::temp_dir().join(format!("viptv-season-cache-{}",uuid::Uuid::new_v4()));let engine=LocalEngine::without_default_addons(dir.join("local.sqlite").to_string_lossy().into(),Arc::new(MemorySecrets::default())).unwrap();
+ let dir=std::env::temp_dir().join(format!("viptv-season-cache-{}",uuid::Uuid::new_v4()));let engine=LocalEngine::new(dir.join("local.sqlite").to_string_lossy().into(),Arc::new(MemorySecrets::default())).unwrap();
  engine.install_addon("default".into(),"https://addon.example/manifest.json".into(),r#"{"id":"test","name":"Provider","version":"1","resources":["meta"],"types":["series"]}"#.into()).unwrap();
  let provider=serde_json::from_str::<Value>(&engine.addons().unwrap()).unwrap()[0]["id"].as_str().unwrap().to_owned();let plan:Value=serde_json::from_str(&engine.plan_detail("default".into(),"series".into(),"tt123".into(),provider.clone()).unwrap()).unwrap();
  let videos=(1..=2).flat_map(|season|(1..=30).map(move |episode|json!({"id":format!("episode-{season}-{episode}"),"name":"Episode","season":season,"episode":episode}))).collect::<Vec<_>>();let body=json!({"meta":{"id":"tt123","name":"Series","type":"series","videos":videos}}).to_string();engine.project_detail(plan["operation"].as_str().unwrap().into(),body,0).unwrap();
@@ -363,7 +363,7 @@ fn native_cached_detail_pages_new_seasons_from_one_scoped_body_and_validates_aut
 
 #[test]
 fn native_detail_page_limit_is_part_of_cache_identity_and_old_calls_keep_24(){
- let dir=std::env::temp_dir().join(format!("viptv-limit-cache-{}",uuid::Uuid::new_v4()));let engine=LocalEngine::without_default_addons(dir.join("local.sqlite").to_string_lossy().into(),Arc::new(MemorySecrets::default())).unwrap();engine.create_profile("other".into(),"Other".into()).unwrap();
+ let dir=std::env::temp_dir().join(format!("viptv-limit-cache-{}",uuid::Uuid::new_v4()));let engine=LocalEngine::new(dir.join("local.sqlite").to_string_lossy().into(),Arc::new(MemorySecrets::default())).unwrap();engine.create_profile("other".into(),"Other".into()).unwrap();
  engine.install_addon("default".into(),"https://addon.example/manifest.json".into(),r#"{"id":"test","name":"Provider","version":"1","resources":["meta"],"types":["series"]}"#.into()).unwrap();let provider=serde_json::from_str::<Value>(&engine.addons().unwrap()).unwrap()[0]["id"].as_str().unwrap().to_owned();let plan:Value=serde_json::from_str(&engine.plan_detail("default".into(),"series".into(),"tt9999999".into(),provider.clone()).unwrap()).unwrap();let videos=(1..=1500).map(|episode|json!({"id":format!("opaque-{episode}"),"season":1,"episode":episode,"title":"Episode"})).collect::<Vec<_>>();let body=json!({"meta":{"id":"tt9999999","name":"Series","type":"series","videos":videos}}).to_string();
  let operation=plan["operation"].as_str().unwrap().to_string();assert!(engine.project_detail_page(operation.clone(),body.clone(),0,129).is_err());let wide:Value=serde_json::from_str(&engine.project_detail_page(operation,body,0,96).unwrap()).unwrap();assert_eq!(wide["episodes"].as_array().unwrap().len(),96);
  let old:Value=serde_json::from_str(&engine.cached_detail("default".into(),"series".into(),"tt9999999".into(),0).unwrap().unwrap()).unwrap();assert_eq!(old["episodes"].as_array().unwrap().len(),24);assert_eq!(old["next_cursor"],"24");let page:Value=serde_json::from_str(&engine.detail_page("default".into(),"series".into(),"tt9999999".into(),96,128).unwrap().unwrap()).unwrap();assert_eq!(page["episodes"].as_array().unwrap().len(),128);assert_eq!(page["next_cursor"],"224");assert!(engine.verified_cards.lock().unwrap().contains_key(&("default".into(),provider.clone(),"series".into(),"opaque-224".into())));

@@ -18,7 +18,7 @@ impl SecretStore for Secrets {
 fn fixture() -> (Arc<LocalEngine>, std::path::PathBuf, Vec<String>) {
     let dir = std::env::temp_dir().join(format!("viptv-sdk-lifecycle-{}", uuid::Uuid::new_v4()));
     let engine = Arc::new(
-        LocalEngine::without_default_addons(
+        LocalEngine::new(
             dir.join("local.sqlite").to_string_lossy().into(),
             Arc::new(Secrets::default()),
         )

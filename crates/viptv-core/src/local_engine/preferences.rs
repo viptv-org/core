@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn native_ranking_uses_own_grants_and_persistent_preferences_instead_of_client_claims() {
         let dir = std::env::temp_dir().join(format!("viptv-rank-{}", uuid::Uuid::new_v4()));
-        let engine = LocalEngine::without_default_addons(
+        let engine = LocalEngine::new(
             dir.join("rank.sqlite").to_string_lossy().into(),
             Arc::new(Secrets(Mutex::new(Default::default()))),
         )

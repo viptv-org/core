@@ -153,7 +153,7 @@ fn live_xmltv_is_coalesced_across_selected_channels_and_config_changes_discard_r
 #[test]
 fn live_operation_wait_is_bounded_and_different_connections_do_not_share_a_fetch_lock() {
     let dir = std::env::temp_dir().join(format!("viptv-live-lock-{}", uuid::Uuid::new_v4()));
-    let engine = LocalEngine::without_default_addons(
+    let engine = LocalEngine::new(
         dir.join("live.sqlite").to_string_lossy().into(),
         Arc::new(Secrets(Mutex::new(Default::default()))),
     )
