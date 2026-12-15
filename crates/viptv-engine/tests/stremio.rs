@@ -201,18 +201,68 @@ fn pure_tracking_manifest_is_valid_and_keeps_resource_scopes() {
 }
 
 #[test]
-fn mixed_manifest_adds_tracking_beside_other_capabilities() {
-    let m = parse_manifest(r#"{"id":"a","name":"Mixed","version":"1","types":["movie"],"idPrefixes":["tt"],"resources":["stream","player"]}"#).unwrap();
-    assert_eq!(m.capabilities, vec![Capability::Sources, Capability::Tracking]);
+fn pure_player_and_pure_library_manifests_are_valid() {
+    let player = parse_manifest(
+        r#"{"id":"a","name":"Player","version":"1","resources":["player"]}"#,
+    )
+    .unwrap();
+    assert_eq!(player.capabilities, vec![Capability::Tracking]);
     assert_eq!(
-        m.tracking,
+        player.tracking,
         vec![TrackingResource {
             events: TrackingEvents::Player,
-            types: Some(vec!["movie".into()]),
-            id_prefixes: Some(vec!["tt".into()]),
+            types: None,
+            id_prefixes: None,
         }]
     );
-    assert!(!m.wants_tracking(TrackingEvents::Library, "movie", "tt1"));
+    assert!(player.wants_tracking(TrackingEvents::Player, "anime", "anything"));
+    assert!(!player.wants_tracking(TrackingEvents::Library, "anime", "anything"));
+
+    let library = parse_manifest(
+        r#"{"id":"a","name":"Library","version":"1","resources":["library"]}"#,
+    )
+    .unwrap();
+    assert_eq!(library.capabilities, vec![Capability::Tracking]);
+    assert_eq!(
+        library.tracking,
+        vec![TrackingResource {
+            events: TrackingEvents::Library,
+            types: None,
+            id_prefixes: None,
+        }]
+    );
+    assert!(library.wants_tracking(TrackingEvents::Library, "anime", "anything"));
+    assert!(!library.wants_tracking(TrackingEvents::Player, "anime", "anything"));
+}
+
+#[test]
+fn mixed_manifest_adds_tracking_beside_other_capabilities() {
+    let m = parse_manifest(r#"{"id":"a","name":"Mixed","version":"1","types":["movie"],"idPrefixes":["tt"],"resources":["catalog","meta","stream","player","library"]}"#).unwrap();
+    assert_eq!(
+        m.capabilities,
+        vec![
+            Capability::Metadata,
+            Capability::Sources,
+            Capability::Tracking
+        ]
+    );
+    assert_eq!(
+        m.tracking,
+        vec![
+            TrackingResource {
+                events: TrackingEvents::Player,
+                types: Some(vec!["movie".into()]),
+                id_prefixes: Some(vec!["tt".into()]),
+            },
+            TrackingResource {
+                events: TrackingEvents::Library,
+                types: Some(vec!["movie".into()]),
+                id_prefixes: Some(vec!["tt".into()]),
+            },
+        ]
+    );
+    assert!(m.wants_tracking(TrackingEvents::Library, "movie", "tt1"));
+    assert!(!m.wants_tracking(TrackingEvents::Player, "series", "tt1"));
 }
 
 #[test]
