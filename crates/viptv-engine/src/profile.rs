@@ -67,7 +67,6 @@ pub fn normalize_browsing_plugin(plugin: &str) -> &str {
 
 pub const PROFILE_NAME_MAX_CHARS: usize = 80;
 
-/// The trimmed name, or `None` when it is blank or longer than the backend allows.
 pub fn valid_profile_name(name: &str) -> Option<&str> {
     let name = name.trim();
     (!name.is_empty() && name.chars().count() <= PROFILE_NAME_MAX_CHARS).then_some(name)
