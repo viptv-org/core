@@ -493,7 +493,7 @@ fn fresh_store_seeds_cinemeta_for_home_discover_and_search_without_network() {
             )
             .unwrap(),
     );
-    assert_eq!(discover, ["https://v3-cinemeta.strem.io/catalog/movie/top.json"]);
+    assert_eq!(discover, ["https://v3-cinemeta.strem.io/catalog/movie/top/skip=0.json"]);
     let search = plan_urls(&engine.plan_search("default".into(), "Alien".into()).unwrap());
     assert_eq!(search.len(), 2);
     assert!(search.iter().all(|url| url.starts_with("https://v3-cinemeta.strem.io/catalog/") && url.contains("search=Alien")));
