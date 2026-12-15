@@ -9,3 +9,7 @@ viptv-engine = { path = "../viptv-engine" }
 viptv-core = { path = "../viptv-core", features = ["typegen"] }
 crux_core = { workspace = true, features = ["facet_typegen"] }
 facet_generate = "0.19"
+serde.workspace = true
+serde_json.workspace = true
+[dev-dependencies]
+facet.workspace = true

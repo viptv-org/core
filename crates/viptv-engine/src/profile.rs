@@ -56,6 +56,40 @@ pub const AVATAR_WORLDS: &[(&str, u16)] = &[
 pub const DEFAULT_AVATAR_STYLE: &str = "critters";
 /// Legacy ids the local engine stored before the catalog.
 pub const LEGACY_AVATAR_IDS: &[&str] = &["vynxc", "zayne", "initial-pink", "initial-blue"];
+pub const DEFAULT_BROWSING_PLUGIN: &str = "stremio";
+
+pub fn normalize_browsing_plugin(plugin: &str) -> &str {
+    match plugin {
+        "" | "simkl" => DEFAULT_BROWSING_PLUGIN,
+        other => other,
+    }
+}
+
+pub const PROFILE_NAME_MAX_CHARS: usize = 80;
+
+pub fn valid_profile_name(name: &str) -> Option<&str> {
+    let name = name.trim();
+    (!name.is_empty() && name.chars().count() <= PROFILE_NAME_MAX_CHARS).then_some(name)
+}
+
+fn setup_complete_default() -> bool {
+    true
+}
+
+fn default_browsing_plugin() -> String {
+    DEFAULT_BROWSING_PLUGIN.into()
+}
+
+fn deserialize_browsing_plugin<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let raw = Option::<String>::deserialize(deserializer)?;
+    Ok(raw
+        .as_deref()
+        .map(normalize_browsing_plugin)
+        .unwrap_or(DEFAULT_BROWSING_PLUGIN)
+        .into())
+}
 
 
 /// Whether `choice` is a position of the catalog world `style`.
@@ -86,6 +120,13 @@ pub struct ProfileConfiguration {
     /// precedence over `avatar_id`.
     #[serde(default)]
     pub avatar_choice: Option<u16>,
+    /// The backend's `presentation_complete`; configurations saved without it are complete.
+    #[serde(default = "setup_complete_default")]
+    pub setup_complete: bool,
+    #[serde(
+        default = "default_browsing_plugin",
+        deserialize_with = "deserialize_browsing_plugin"
+    )]
     pub browsing_plugin: String,
     pub assignments: Vec<ProfileAssignment>,
 }
@@ -104,7 +145,8 @@ impl ProfileConfiguration {
             avatar_id: None,
             avatar_style: Some(DEFAULT_AVATAR_STYLE.into()),
             avatar_choice: None,
-            browsing_plugin: "stremio".into(),
+            setup_complete: true,
+            browsing_plugin: DEFAULT_BROWSING_PLUGIN.into(),
             assignments: vec![],
         }
     }
@@ -120,5 +162,16 @@ impl ProfileConfiguration {
         self.avatar_id
             .as_deref()
             .filter(|_| self.avatar_choice.is_none())
+    }
+
+    pub fn browsing_plugin(&self) -> &str {
+        normalize_browsing_plugin(&self.browsing_plugin)
+    }
+
+    pub fn normalize_browsing_plugin(&mut self) {
+        let normalized = normalize_browsing_plugin(&self.browsing_plugin);
+        if normalized != self.browsing_plugin {
+            self.browsing_plugin = normalized.into();
+        }
     }
 }

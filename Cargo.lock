@@ -3574,7 +3574,10 @@ name = "viptv-typegen"
 version = "0.1.0"
 dependencies = [
  "crux_core",
+ "facet",
  "facet_generate",
+ "serde",
+ "serde_json",
  "viptv-core",
  "viptv-engine",
 ]

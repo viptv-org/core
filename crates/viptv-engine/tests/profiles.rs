@@ -202,3 +202,24 @@ fn avatar_worlds_match_the_design_catalog() {
         catalog["total"].as_u64().unwrap()
     );
 }
+
+#[test]
+fn legacy_simkl_or_missing_browsing_plugin_normalizes_to_stremio() {
+    for raw in [
+        r#"{"scope":{"connection_id":"local","account_id":"local","profile_id":"legacy","revision":0},"mode":"Local","name":"Legacy","browsing_plugin":"simkl","assignments":[]}"#,
+        r#"{"scope":{"connection_id":"local","account_id":"local","profile_id":"legacy","revision":0},"mode":"Local","name":"Legacy","browsing_plugin":"","assignments":[]}"#,
+        r#"{"scope":{"connection_id":"local","account_id":"local","profile_id":"legacy","revision":0},"mode":"Local","name":"Legacy","browsing_plugin":null,"assignments":[]}"#,
+        r#"{"scope":{"connection_id":"local","account_id":"local","profile_id":"legacy","revision":0},"mode":"Local","name":"Legacy","assignments":[]}"#,
+    ] {
+        let profile: ProfileConfiguration = serde_json::from_str(raw).unwrap();
+        assert_eq!(profile.browsing_plugin, "stremio", "{raw}");
+        assert_eq!(profile.browsing_plugin(), "stremio", "{raw}");
+    }
+
+    let mut store = Store::memory().unwrap();
+    let mut profile = ProfileConfiguration::local("local".into(), "p".into(), "P".into());
+    profile.browsing_plugin = "simkl".into();
+    store.save_profile(&profile, None).unwrap();
+    let loaded = store.profile(&profile.scope).unwrap().unwrap();
+    assert_eq!(loaded.browsing_plugin, "stremio");
+}

@@ -43,13 +43,53 @@ fn multiple_addons_one_browsing_integration_and_private_profiles() {
 }
 
 #[test]
-fn simkl_never_becomes_a_local_provider() {
-    let mut p = ProfileConfiguration::local("device".into(), "alice".into(), "Alice".into());
-    p.browsing_plugin = "simkl".into();
+fn simkl_is_server_tracking_only_and_legacy_browsing_plugin_coerces_to_stremio() {
+    let registry = Registry::builtin();
+    let mut local = ProfileConfiguration::local("device".into(), "alice".into(), "Alice".into());
+    local.browsing_plugin = "simkl".into();
+    assert_eq!(registry.validate(&local, &[]), Ok(()));
+
+    let simkl = IntegrationConnection {
+        id: "simkl:1".into(),
+        plugin_id: "simkl".into(),
+        account_id: "device".into(),
+        private_profile_id: None,
+        name: "Simkl".into(),
+        enabled: true,
+        revision: 0,
+        capabilities: vec![Capability::Tracking, Capability::Authorization],
+    };
+    local.assignments = vec![ProfileAssignment {
+        connection_id: simkl.id.clone(),
+        enabled: vec![Capability::Tracking],
+    }];
     assert_eq!(
-        Registry::builtin().validate(&p, &[]),
+        registry.validate(&local, &[simkl.clone()]),
         Err(Error::Unavailable)
     );
+
+    let mut server = local.clone();
+    server.mode = ExecutionMode::Server;
+    assert_eq!(registry.validate(&server, &[simkl.clone()]), Ok(()));
+
+    for removed in [
+        Capability::Discovery,
+        Capability::Search,
+        Capability::Metadata,
+        Capability::Mapping,
+    ] {
+        let mut forbidden = simkl.clone();
+        forbidden.capabilities.push(removed);
+        server.assignments[0].enabled = vec![removed];
+        assert_eq!(
+            registry.validate(&server, &[forbidden]),
+            Err(Error::Unavailable)
+        );
+    }
+
+    let mut unknown = ProfileConfiguration::local("device".into(), "alice".into(), "Alice".into());
+    unknown.browsing_plugin = "xtream".into();
+    assert_eq!(registry.validate(&unknown, &[]), Err(Error::Unavailable));
 }
 
 #[test]

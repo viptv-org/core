@@ -5,6 +5,7 @@ use facet_generate::{
         ContainerFormat as C, EnumTagging, Format as F, Named, VariantFormat as V,
     },
 };
+use std::collections::BTreeSet;
 fn ty(f: &F) -> String {
     match f {
         F::Unit => "null".into(),
@@ -32,12 +33,19 @@ fn ty(f: &F) -> String {
         _ => panic!("Unsupported wire format {f:?}"),
     }
 }
-fn fields(fs: &[Named<F>], optional: bool) -> String {
+fn fields(
+    owner: &str,
+    fs: &[Named<F>],
+    optional: bool,
+    optional_fields: &BTreeSet<(String, String)>,
+) -> String {
     format!(
         "{{ {} }}",
         fs.iter()
             .map(|f| {
-                if optional && let F::Option(inner) = &f.value {
+                if let F::Option(inner) = &f.value
+                    && (optional || optional_fields.contains(&(owner.to_owned(), f.name.clone())))
+                {
                     return format!("readonly {}?: {}", f.name, ty(inner));
                 }
                 format!("readonly {}: {}", f.name, ty(&f.value))
@@ -51,11 +59,19 @@ fn payload(v: &V) -> String {
         V::Unit => "null".into(),
         V::NewType(f) => ty(f),
         V::Tuple(fs) => format!("[{}]", fs.iter().map(ty).collect::<Vec<_>>().join(", ")),
-        V::Struct(fs) => fields(fs, false),
+        V::Struct(fs) => fields("", fs, false, &BTreeSet::new()),
         _ => panic!("Unresolved variant"),
     }
 }
+#[allow(dead_code)]
 pub fn generate(registry: &Registry) -> String {
+    generate_with_optional(registry, &BTreeSet::new())
+}
+#[allow(dead_code)]
+pub fn generate_with_optional(
+    registry: &Registry,
+    optional_fields: &BTreeSet<(String, String)>,
+) -> String {
     let mut out = String::from(
         "// Generated from Rust by viptv-typegen. Serde JSON bridge representation.\n",
     );
@@ -80,7 +96,7 @@ pub fn generate(registry: &Registry) -> String {
             C::TupleStruct(fs, _) => {
                 format!("[{}]", fs.iter().map(ty).collect::<Vec<_>>().join(", "))
             }
-            C::Struct(fs, _) => fields(fs, optional),
+            C::Struct(fs, _) => fields(name, fs, optional, optional_fields),
             C::Enum(variants, tagging, _) => variants
                 .values()
                 .map(|v| {

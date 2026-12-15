@@ -1024,6 +1024,10 @@ internal open class UniffiVTableCallbackInterfaceSecretStore(
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is
 // rather `InterfaceTooLargeException`, caused by too many methods
@@ -1143,6 +1147,8 @@ fun uniffi_viptv_core_checksum_method_localengine_profile_cards(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_profile_preferences(
 ): Short
+fun uniffi_viptv_core_checksum_method_localengine_profile_setup_required(
+): Short
 fun uniffi_viptv_core_checksum_method_localengine_profiles(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_project_detail(
@@ -1178,6 +1184,8 @@ fun uniffi_viptv_core_checksum_method_localengine_remove_favorite_for_origin(
 fun uniffi_viptv_core_checksum_method_localengine_remove_source_integration(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_rename_profile(
+): Short
+fun uniffi_viptv_core_checksum_method_localengine_reorder_addons(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_save_favorite(
 ): Short
@@ -1383,7 +1391,7 @@ fun uniffi_viptv_core_fn_method_localengine_clear_history(`ptr`: Pointer,`profil
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_configure_source_integration(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`pluginId`: RustBuffer.ByValue,`configurationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
-fun uniffi_viptv_core_fn_method_localengine_create_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+fun uniffi_viptv_core_fn_method_localengine_create_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`avatarStyle`: RustBuffer.ByValue,`avatarChoice`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun uniffi_viptv_core_fn_method_localengine_delete_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
@@ -1449,6 +1457,8 @@ fun uniffi_viptv_core_fn_method_localengine_profile_cards(`ptr`: Pointer,uniffi_
 ): RustBuffer.ByValue
 fun uniffi_viptv_core_fn_method_localengine_profile_preferences(`ptr`: Pointer,`profile`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
+fun uniffi_viptv_core_fn_method_localengine_profile_setup_required(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
+): Byte
 fun uniffi_viptv_core_fn_method_localengine_profiles(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun uniffi_viptv_core_fn_method_localengine_project_detail(`ptr`: Pointer,`operation`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`offset`: Int,uniffi_out_err: UniffiRustCallStatus,
@@ -1484,6 +1494,8 @@ fun uniffi_viptv_core_fn_method_localengine_remove_favorite_for_origin(`ptr`: Po
 fun uniffi_viptv_core_fn_method_localengine_remove_source_integration(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`connectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_rename_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun uniffi_viptv_core_fn_method_localengine_reorder_addons(`ptr`: Pointer,`addonIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_save_favorite(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`cardJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
@@ -1834,7 +1846,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_viptv_core_checksum_method_localengine_configure_source_integration() != 62677.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_viptv_core_checksum_method_localengine_create_profile() != 19279.toShort()) {
+    if (lib.uniffi_viptv_core_checksum_method_localengine_create_profile() != 19677.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_delete_profile() != 8610.toShort()) {
@@ -1933,6 +1945,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_viptv_core_checksum_method_localengine_profile_preferences() != 62106.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_viptv_core_checksum_method_localengine_profile_setup_required() != 21934.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_viptv_core_checksum_method_localengine_profiles() != 38029.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1985,6 +2000,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_rename_profile() != 60530.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_viptv_core_checksum_method_localengine_reorder_addons() != 47391.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_save_favorite() != 1873.toShort()) {
@@ -2950,7 +2968,7 @@ public interface LocalEngineInterface {
 
     fun `configureSourceIntegration`(`profile`: kotlin.String, `revision`: kotlin.ULong, `pluginId`: kotlin.String, `configurationJson`: kotlin.String): kotlin.String
 
-    fun `createProfile`(`id`: kotlin.String, `name`: kotlin.String): kotlin.String
+    fun `createProfile`(`id`: kotlin.String, `name`: kotlin.String, `avatarStyle`: kotlin.String?, `avatarChoice`: kotlin.UShort?): kotlin.String
 
     fun `deleteProfile`(`id`: kotlin.String, `pin`: kotlin.String)
 
@@ -3026,6 +3044,8 @@ public interface LocalEngineInterface {
 
     fun `profilePreferences`(`profile`: kotlin.String): kotlin.String
 
+    fun `profileSetupRequired`(): kotlin.Boolean
+
     fun `profiles`(): kotlin.String
 
     fun `projectDetail`(`operation`: kotlin.String, `body`: kotlin.String, `offset`: kotlin.UInt): kotlin.String
@@ -3076,6 +3096,8 @@ public interface LocalEngineInterface {
     fun `removeSourceIntegration`(`profile`: kotlin.String, `revision`: kotlin.ULong, `connectionId`: kotlin.String)
 
     fun `renameProfile`(`id`: kotlin.String, `name`: kotlin.String, `pin`: kotlin.String)
+
+    fun `reorderAddons`(`addonIds`: List<kotlin.String>)
 
     fun `saveFavorite`(`profile`: kotlin.String, `revision`: kotlin.ULong, `cardJson`: kotlin.String)
 
@@ -3300,12 +3322,12 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
 
 
 
-    @Throws(CoreException::class)override fun `createProfile`(`id`: kotlin.String, `name`: kotlin.String): kotlin.String {
+    @Throws(CoreException::class)override fun `createProfile`(`id`: kotlin.String, `name`: kotlin.String, `avatarStyle`: kotlin.String?, `avatarChoice`: kotlin.UShort?): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_create_profile(
-        it, FfiConverterString.lower(`id`),FfiConverterString.lower(`name`),_status)
+        it, FfiConverterString.lower(`id`),FfiConverterString.lower(`name`),FfiConverterOptionalString.lower(`avatarStyle`),FfiConverterOptionalUShort.lower(`avatarChoice`),_status)
 }
     }
     )
@@ -3738,6 +3760,19 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
 
 
 
+    @Throws(CoreException::class)override fun `profileSetupRequired`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_profile_setup_required(
+        it, _status)
+}
+    }
+    )
+    }
+
+
+
     @Throws(CoreException::class)override fun `profiles`(): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -3975,6 +4010,18 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_rename_profile(
         it, FfiConverterString.lower(`id`),FfiConverterString.lower(`name`),FfiConverterString.lower(`pin`),_status)
+}
+    }
+
+
+
+
+    @Throws(CoreException::class)override fun `reorderAddons`(`addonIds`: List<kotlin.String>)
+        =
+    callWithPointer {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_reorder_addons(
+        it, FfiConverterSequenceString.lower(`addonIds`),_status)
 }
     }
 
@@ -6390,6 +6437,38 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUShort: FfiConverterRustBuffer<kotlin.UShort?> {
+    override fun read(buf: ByteBuffer): kotlin.UShort? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUShort.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UShort?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUShort.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UShort?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUShort.write(value, buf)
+        }
+    }
 }
 
 
