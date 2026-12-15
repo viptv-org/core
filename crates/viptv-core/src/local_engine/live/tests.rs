@@ -23,7 +23,7 @@ fn live_directory_and_grants_preserve_scope_and_never_export_private_uris() {
     )
     .unwrap();
     engine
-        .create_profile("other".into(), "Other".into())
+        .create_profile("other".into(), "Other".into(), None, None)
         .unwrap();
     let public=engine.configure_source_integration("default".into(),0,"m3u".into(),serde_json::json!({"playlist_url":"https://subscription.example/list.m3u?token=private"}).to_string()).unwrap();
     assert!(!public.contains("token=private"));

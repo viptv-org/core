@@ -613,7 +613,7 @@ mod tests {
         )
         .unwrap();
         engine
-            .create_profile("other".into(), "Other".into())
+            .create_profile("other".into(), "Other".into(), None, None)
             .unwrap();
         let schemas = engine.source_integration_schemas("default".into()).unwrap();
         let value: serde_json::Value = serde_json::from_str(&schemas).unwrap();
