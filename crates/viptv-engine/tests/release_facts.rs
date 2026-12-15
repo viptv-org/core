@@ -644,3 +644,23 @@ fn derived_base_layer_distinguishes_profile_5_from_profile_7_8_remux_and_cross_l
     }));
     assert_eq!(cross_line.dv_base_layer.as_deref(), Some("hdr10"));
 }
+
+#[test]
+fn audio_codecs_glued_to_counts_or_channels_and_on_stats_lines_are_read() {
+    for (title, expected) in [
+        ("Movie 2019 BDRemux 1080p AVC 2xFLAC Dual Audio", &["flac"][..]),
+        ("Movie.2019.1080p.BluRay.Remux.AVC.FLAC2.0x2-GRP.mkv", &["flac"]),
+        ("Movie.2019.1080p.BluRay.Remux.AVC.FLACx2-GRP.mkv", &["flac"]),
+        ("Movie.2019.1080p.BluRay.REMUX.AVC.TrueHD7.1.Atmos-GRP", &["truehd"]),
+        ("Movie.2019.1080p.WEB-DL.AVC.Opus5.1-GRP", &["opus"]),
+        ("Movie.2019.2160p.WEB-DL.DDP5.1Atmos.HEVC-GRP", &["eac3"]),
+        ("Movie.2019.1080p.BluRay.x264.DTS5.1-GRP", &["dts"]),
+        ("Movie (2019)\n🎞️ BluRay REMUX | 🎧 FLAC 2.0 | 💾 6.5 GB", &["flac"]),
+        ("Movie.2019.1080p.WEB-DL.x264-GRP\n👤 12 💾 6.5 GB ⚙️ ThePirateBay", &[]),
+    ] {
+        let f = facts(json!({"name": "TorBox\n1080p", "title": title}));
+        assert_eq!(f.audio_codecs, strings(expected), "{title}");
+    }
+    let stats = facts(json!({"name": "Torrentio\n1080p", "title": "Movie.2019.1080p.WEB-DL.x264-GRP\n👤 12 💾 6.5 GB ⚙️ RARBG 2160p REMUX"}));
+    assert_eq!(stats.release_type.as_deref(), Some("web_dl"));
+}
