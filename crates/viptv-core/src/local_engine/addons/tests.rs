@@ -78,7 +78,7 @@ fn subtitle_capabilities_are_profile_scoped_and_selections_expire_on_configurati
     )
     .unwrap();
     engine
-        .create_profile("second".into(), "Second".into())
+        .create_profile("second".into(), "Second".into(), None, None)
         .unwrap();
     let installed: Value = serde_json::from_str(&engine.install_addon("default".into(), "https://addon.example/secret/manifest.json".into(),
         r#"{"id":"subs","name":"Subtitles","version":"1","resources":["subtitles"],"types":["movie"]}"#.into()).unwrap()).unwrap();
@@ -130,7 +130,7 @@ fn addon_secret_stays_out_of_sqlite_and_home_uses_its_catalog() {
     let vault = Arc::new(MemorySecrets::default());
     let engine = LocalEngine::without_default_addons(path.to_string_lossy().into(), vault.clone()).unwrap();
     engine
-        .create_profile("second".into(), "Second".into())
+        .create_profile("second".into(), "Second".into(), None, None)
         .unwrap();
     let url = "https://example.com/secret-token/manifest.json";
     let manifest = r#"{"id":"test","name":"My movies","version":"1","resources":["catalog","meta","stream"],"catalogs":[{"id":"top","type":"movie","name":"Popular","extra":[{"name":"search"}]}]}"#;
@@ -363,7 +363,7 @@ fn native_cached_detail_pages_new_seasons_from_one_scoped_body_and_validates_aut
 
 #[test]
 fn native_detail_page_limit_is_part_of_cache_identity_and_old_calls_keep_24(){
- let dir=std::env::temp_dir().join(format!("viptv-limit-cache-{}",uuid::Uuid::new_v4()));let engine=LocalEngine::new(dir.join("local.sqlite").to_string_lossy().into(),Arc::new(MemorySecrets::default())).unwrap();engine.create_profile("other".into(),"Other".into()).unwrap();
+ let dir=std::env::temp_dir().join(format!("viptv-limit-cache-{}",uuid::Uuid::new_v4()));let engine=LocalEngine::new(dir.join("local.sqlite").to_string_lossy().into(),Arc::new(MemorySecrets::default())).unwrap();engine.create_profile("other".into(), "Other".into(), None, None).unwrap();
  engine.install_addon("default".into(),"https://addon.example/manifest.json".into(),r#"{"id":"test","name":"Provider","version":"1","resources":["meta"],"types":["series"]}"#.into()).unwrap();let provider=serde_json::from_str::<Value>(&engine.addons().unwrap()).unwrap()[0]["id"].as_str().unwrap().to_owned();let plan:Value=serde_json::from_str(&engine.plan_detail("default".into(),"series".into(),"tt9999999".into(),provider.clone()).unwrap()).unwrap();let videos=(1..=1500).map(|episode|json!({"id":format!("opaque-{episode}"),"season":1,"episode":episode,"title":"Episode"})).collect::<Vec<_>>();let body=json!({"meta":{"id":"tt9999999","name":"Series","type":"series","videos":videos}}).to_string();
  let operation=plan["operation"].as_str().unwrap().to_string();assert!(engine.project_detail_page(operation.clone(),body.clone(),0,129).is_err());let wide:Value=serde_json::from_str(&engine.project_detail_page(operation,body,0,96).unwrap()).unwrap();assert_eq!(wide["episodes"].as_array().unwrap().len(),96);
  let old:Value=serde_json::from_str(&engine.cached_detail("default".into(),"series".into(),"tt9999999".into(),0).unwrap().unwrap()).unwrap();assert_eq!(old["episodes"].as_array().unwrap().len(),24);assert_eq!(old["next_cursor"],"24");let page:Value=serde_json::from_str(&engine.detail_page("default".into(),"series".into(),"tt9999999".into(),96,128).unwrap().unwrap()).unwrap();assert_eq!(page["episodes"].as_array().unwrap().len(),128);assert_eq!(page["next_cursor"],"224");assert!(engine.verified_cards.lock().unwrap().contains_key(&("default".into(),provider.clone(),"series".into(),"opaque-224".into())));
@@ -412,7 +412,7 @@ fn native_search_retains_each_addon_group_and_profile_enablement() {
     let plan:Value=serde_json::from_str(&engine.plan_search("default".into(),"Shared title".into()).unwrap()).unwrap();
     assert_eq!(plan["requests"].as_array().unwrap().len(),1);
     assert_eq!(plan["requests"][0]["provider_id"],providers[0]);
-    engine.create_profile("other".into(),"Other".into()).unwrap();
+    engine.create_profile("other".into(), "Other".into(), None, None).unwrap();
     let other:Value=serde_json::from_str(&engine.plan_search("other".into(),"Shared title".into()).unwrap()).unwrap();
     assert!(other["requests"].as_array().unwrap().is_empty());
     drop(engine);std::fs::remove_dir_all(dir).unwrap();

@@ -44,7 +44,7 @@ fn favorite_uses_owned_directory_persists_and_reads_never_fetch_upstream() {
     let secrets = Arc::new(Secrets::default());
     let engine = LocalEngine::without_default_addons(path.clone(), secrets.clone()).unwrap();
     engine
-        .create_profile("other".into(), "Other".into())
+        .create_profile("other".into(), "Other".into(), None, None)
         .unwrap();
     let connection:IntegrationConnection=serde_json::from_str(&engine.configure_source_integration("default".into(),0,"m3u".into(),serde_json::json!({"playlist_url":"https://fixture.example/list.m3u?credential=fixture-private-value"}).to_string()).unwrap()).unwrap();
     let reads = Arc::new(AtomicUsize::new(0));

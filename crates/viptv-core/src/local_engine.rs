@@ -94,8 +94,9 @@ impl LocalEngine {
             .map_err(|_| CoreError::Bridge)?
             .is_empty();
         if fresh {
-            let profile =
+            let mut profile =
                 ProfileConfiguration::local("local".into(), "default".into(), "Default".into());
+            profile.setup_complete = false;
             store
                 .save_profile(&profile, None)
                 .map_err(|_| CoreError::Bridge)?;
@@ -181,16 +182,31 @@ impl LocalEngine {
         serde_json::to_string(&snapshot).map_err(|_| CoreError::Bridge)
     }
 
-    pub fn create_profile(&self, id: String, name: String) -> Result<String, CoreError> {
+    pub fn create_profile(
+        &self,
+        id: String,
+        name: String,
+        avatar_style: Option<String>,
+        avatar_choice: Option<u16>,
+    ) -> Result<String, CoreError> {
+        let name = viptv_engine::profile::valid_profile_name(&name).ok_or(CoreError::InvalidInput)?;
         if id.is_empty()
             || id.len() > 128
             || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            || name.trim().is_empty()
-            || name.chars().count() > 64
         {
             return Err(CoreError::InvalidInput);
         }
-        let mut profile = ProfileConfiguration::local("local".into(), id, name.trim().into());
+        let mut profile = ProfileConfiguration::local("local".into(), id, name.into());
+        match (avatar_style, avatar_choice) {
+            (Some(style), Some(choice))
+                if viptv_engine::profile::is_catalog_avatar(&style, choice) =>
+            {
+                profile.avatar_style = Some(style);
+                profile.avatar_choice = Some(choice);
+            }
+            (None, None) => profile.setup_complete = false,
+            _ => return Err(CoreError::InvalidInput),
+        }
         let mut store = self.store.lock().map_err(|_| CoreError::Bridge)?;
         if store
             .profiles("local", "local")
@@ -205,6 +221,16 @@ impl LocalEngine {
             .save_profile(&profile, None)
             .map_err(|_| CoreError::Bridge)?;
         serde_json::to_string(&profile).map_err(|_| CoreError::Bridge)
+    }
+
+    pub fn profile_setup_required(&self) -> Result<bool, CoreError> {
+        let profiles = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Bridge)?
+            .profiles("local", "local")
+            .map_err(|_| CoreError::Bridge)?;
+        Ok(profiles.is_empty() || profiles.iter().any(|profile| !profile.setup_complete))
     }
 
     pub fn profile(&self, id: String) -> Result<String, CoreError> {
