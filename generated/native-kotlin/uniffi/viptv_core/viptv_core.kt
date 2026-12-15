@@ -1024,6 +1024,8 @@ internal open class UniffiVTableCallbackInterfaceSecretStore(
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is
 // rather `InterfaceTooLargeException`, caused by too many methods
@@ -1178,6 +1180,8 @@ fun uniffi_viptv_core_checksum_method_localengine_remove_favorite_for_origin(
 fun uniffi_viptv_core_checksum_method_localengine_remove_source_integration(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_rename_profile(
+): Short
+fun uniffi_viptv_core_checksum_method_localengine_reorder_addons(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_save_favorite(
 ): Short
@@ -1484,6 +1488,8 @@ fun uniffi_viptv_core_fn_method_localengine_remove_favorite_for_origin(`ptr`: Po
 fun uniffi_viptv_core_fn_method_localengine_remove_source_integration(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`connectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_rename_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun uniffi_viptv_core_fn_method_localengine_reorder_addons(`ptr`: Pointer,`addonIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_save_favorite(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`cardJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
@@ -1985,6 +1991,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_rename_profile() != 60530.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_viptv_core_checksum_method_localengine_reorder_addons() != 47391.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_save_favorite() != 1873.toShort()) {
@@ -3077,6 +3086,8 @@ public interface LocalEngineInterface {
 
     fun `renameProfile`(`id`: kotlin.String, `name`: kotlin.String, `pin`: kotlin.String)
 
+    fun `reorderAddons`(`addonIds`: List<kotlin.String>)
+
     fun `saveFavorite`(`profile`: kotlin.String, `revision`: kotlin.ULong, `cardJson`: kotlin.String)
 
     fun `setAddonEnabled`(`profile`: kotlin.String, `id`: kotlin.String, `enabled`: kotlin.Boolean)
@@ -3975,6 +3986,18 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_rename_profile(
         it, FfiConverterString.lower(`id`),FfiConverterString.lower(`name`),FfiConverterString.lower(`pin`),_status)
+}
+    }
+
+
+
+
+    @Throws(CoreException::class)override fun `reorderAddons`(`addonIds`: List<kotlin.String>)
+        =
+    callWithPointer {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_reorder_addons(
+        it, FfiConverterSequenceString.lower(`addonIds`),_status)
 }
     }
 
