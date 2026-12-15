@@ -82,10 +82,13 @@ impl Registry {
                         .assignments
                         .iter()
                         .any(|a| a.connection_id == c.id && a.enabled.contains(&capability))
-                    && (!matches!(
-                        capability,
-                        Capability::Discovery | Capability::Metadata
-                    ) || c.plugin_id == browsing_plugin)
+                    && match capability {
+                        Capability::Metadata => c.plugin_id == browsing_plugin,
+                        Capability::Discovery => {
+                            c.plugin_id == browsing_plugin || c.plugin_id == "xtream"
+                        }
+                        _ => true,
+                    }
             })
             .collect())
     }
