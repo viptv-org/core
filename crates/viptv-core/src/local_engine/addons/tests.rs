@@ -417,3 +417,37 @@ fn native_search_retains_each_addon_group_and_profile_enablement() {
     assert!(other["requests"].as_array().unwrap().is_empty());
     drop(engine);std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn reorder_addons_drives_home_and_search_order_and_survives_restart() {
+    let dir = std::env::temp_dir().join(format!("viptv-addon-order-{}", uuid::Uuid::new_v4()));
+    let path = dir.join("local.sqlite").to_string_lossy().to_string();
+    let vault = Arc::new(MemorySecrets::default());
+    let engine = LocalEngine::new(path.clone(), vault.clone()).unwrap();
+    let mut installed = Vec::new();
+    for name in ["First", "Second", "Third"] {
+        let manifest = json!({"id":name,"name":name,"version":"1","resources":["catalog","meta"],"types":["movie"],"catalogs":[{"id":"top","type":"movie","name":"Top","extra":[{"name":"search"}]}]});
+        let added: Value = serde_json::from_str(&engine.install_addon("default".into(), format!("https://{name}.example/manifest.json"), manifest.to_string()).unwrap()).unwrap();
+        installed.push(added["id"].as_str().unwrap().to_owned());
+    }
+    let listed = |engine: &LocalEngine| -> Vec<String> {
+        serde_json::from_str::<Vec<Value>>(&engine.addons().unwrap()).unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect()
+    };
+    let providers = |plan: String| -> Vec<String> {
+        serde_json::from_str::<Value>(&plan).unwrap()["requests"].as_array().unwrap().iter().map(|r| r["provider_id"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(listed(&engine), ["First", "Second", "Third"]);
+    assert_eq!(providers(engine.plan_home("default".into()).unwrap()), installed);
+    let reordered = vec![installed[2].clone(), installed[0].clone(), installed[1].clone()];
+    assert!(matches!(engine.reorder_addons(vec![installed[0].clone(), installed[0].clone(), installed[1].clone()]), Err(CoreError::InvalidInput)));
+    assert!(matches!(engine.reorder_addons(vec!["addon:unknown".into()]), Err(CoreError::InvalidInput)));
+    engine.reorder_addons(reordered.clone()).unwrap();
+    assert_eq!(listed(&engine), ["Third", "First", "Second"]);
+    assert_eq!(providers(engine.plan_home("default".into()).unwrap()), reordered);
+    assert_eq!(providers(engine.plan_search("default".into(), "film".into()).unwrap()), reordered);
+    drop(engine);
+    let engine = LocalEngine::new(path, vault).unwrap();
+    assert_eq!(listed(&engine), ["Third", "First", "Second"]);
+    drop(engine);
+    std::fs::remove_dir_all(dir).unwrap();
+}
