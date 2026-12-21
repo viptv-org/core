@@ -233,3 +233,37 @@ fn episode_zero_progress_is_recorded_and_resumes_under_its_own_typed_coordinates
  let entry=store.history(&profile.scope,10).unwrap().pop().unwrap();
  assert_eq!(entry.card().subtitle.as_deref(),Some("S1 E0 · 2m left"));
 }
+
+#[test]
+fn a_stop_in_the_end_credits_completes_and_shows_watched() {
+    use viptv_engine::playback::{reached_completion, reached_completion_seconds};
+    assert!(reached_completion(1_329_000, 1_421_000));
+    assert!(reached_completion(90_000, 100_000));
+    assert!(!reached_completion(89_999, 100_000));
+    assert!(!reached_completion(0, 0) && !reached_completion(1, 0));
+    assert!(reached_completion_seconds(1329.0, 1421.0));
+    assert!(!reached_completion_seconds(89.9, 100.0));
+    assert!(!reached_completion_seconds(f64::NAN, 100.0) && !reached_completion_seconds(50.0, 0.0));
+    let mut store = Store::memory().unwrap();
+    let a = ProfileConfiguration::local("local".into(), "alice".into(), "Alice".into());
+    store.save_profile(&a, None).unwrap();
+    store
+        .record_playback(&a.scope, &card(), 1_329_000, 1_421_000, 1000)
+        .unwrap();
+    let credits = store.history(&a.scope, 10).unwrap().pop().unwrap();
+    assert_eq!(credits.completed_at_millis, Some(1000));
+    assert_eq!(credits.times_watched, Some(1));
+    assert!(!credits.can_resume());
+    assert_eq!(credits.card().subtitle.as_deref(), Some("Watched"));
+    store
+        .record_playback(&a.scope, &card(), 1_400_000, 1_421_000, 2000)
+        .unwrap();
+    let after = store.playback(&a.scope, "movie", "fixture-film").unwrap().unwrap();
+    assert_eq!(after.times_watched, Some(1));
+    store
+        .record_playback(&a.scope, &titled_card("other-film", "Other"), 1_270_000, 1_421_000, 3000)
+        .unwrap();
+    let short = store.playback(&a.scope, "movie", "other-film").unwrap().unwrap();
+    assert_eq!(short.completed_at_millis, None);
+    assert!(short.can_resume());
+}
