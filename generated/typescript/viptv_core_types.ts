@@ -1193,6 +1193,7 @@ export type VizioFailureKind =
     | { kind: "invalidParameter" }
     | { kind: "endpointNotFound" }
     | { kind: "busy" }
+    | { kind: "tooManyPairedDevices" }
     | { kind: "transport" }
     | { kind: "invalidResponse" }
     | { kind: "httpStatus" };
@@ -1209,6 +1210,8 @@ export const vizioFailureKindEndpointNotFound = (): VizioFailureKind => ({ kind:
 
 export const vizioFailureKindBusy = (): VizioFailureKind => ({ kind: "busy" });
 
+export const vizioFailureKindTooManyPairedDevices = (): VizioFailureKind => ({ kind: "tooManyPairedDevices" });
+
 export const vizioFailureKindTransport = (): VizioFailureKind => ({ kind: "transport" });
 
 export const vizioFailureKindInvalidResponse = (): VizioFailureKind => ({ kind: "invalidResponse" });
@@ -1222,6 +1225,7 @@ export function matchVizioFailureKind<R>(value: VizioFailureKind, cases: {
     invalidParameter: (v: Extract<VizioFailureKind, { kind: "invalidParameter" }>) => R;
     endpointNotFound: (v: Extract<VizioFailureKind, { kind: "endpointNotFound" }>) => R;
     busy: (v: Extract<VizioFailureKind, { kind: "busy" }>) => R;
+    tooManyPairedDevices: (v: Extract<VizioFailureKind, { kind: "tooManyPairedDevices" }>) => R;
     transport: (v: Extract<VizioFailureKind, { kind: "transport" }>) => R;
     invalidResponse: (v: Extract<VizioFailureKind, { kind: "invalidResponse" }>) => R;
     httpStatus: (v: Extract<VizioFailureKind, { kind: "httpStatus" }>) => R;
