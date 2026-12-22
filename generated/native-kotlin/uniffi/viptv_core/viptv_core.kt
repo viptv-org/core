@@ -6380,6 +6380,24 @@ sealed class CoreException: kotlin.Exception() {
             get() = ""
     }
 
+    class TmdbKeyRejected(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+
+    class TmdbUnavailable(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+
+    class VsourcesUnavailable(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CoreException> {
         override fun lift(error_buf: RustBuffer.ByValue): CoreException = FfiConverterTypeCoreError.lift(error_buf)
@@ -6399,6 +6417,9 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             1 -> CoreException.InvalidInput()
             2 -> CoreException.Bridge()
             3 -> CoreException.SubtitleProjectionUnsupported()
+            4 -> CoreException.TmdbKeyRejected()
+            5 -> CoreException.TmdbUnavailable()
+            6 -> CoreException.VsourcesUnavailable()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -6417,6 +6438,18 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
+            is CoreException.TmdbKeyRejected -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is CoreException.TmdbUnavailable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is CoreException.VsourcesUnavailable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
         }
     }
 
@@ -6432,6 +6465,18 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             }
             is CoreException.SubtitleProjectionUnsupported -> {
                 buf.putInt(3)
+                Unit
+            }
+            is CoreException.TmdbKeyRejected -> {
+                buf.putInt(4)
+                Unit
+            }
+            is CoreException.TmdbUnavailable -> {
+                buf.putInt(5)
+                Unit
+            }
+            is CoreException.VsourcesUnavailable -> {
+                buf.putInt(6)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
