@@ -30,6 +30,12 @@ pub enum CoreError {
     Bridge,
     #[error("Subtitle format or encoding has no shared VTT projection")]
     SubtitleProjectionUnsupported,
+    #[error("TMDB rejected this API key. Check the key and try again.")]
+    TmdbKeyRejected,
+    #[error("TMDB could not be reached to check this key. Try again shortly.")]
+    TmdbUnavailable,
+    #[error("VIPTV Sources could not run. Check its TMDB key in Source integrations.")]
+    VsourcesUnavailable,
 }
 
 #[cfg_attr(feature = "native", derive(uniffi::Object))]

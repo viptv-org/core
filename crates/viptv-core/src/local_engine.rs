@@ -49,6 +49,19 @@ pub struct LocalEngine {
     integration_jobs: Mutex<std::collections::HashMap<String, Arc<source_integrations::Job>>>,
     subtitle_jobs: Mutex<std::collections::HashMap<String, subtitles::PendingSubtitles>>,
     subtitle_selections: Mutex<std::collections::HashMap<String, subtitles::SelectedSubtitle>>,
+    #[cfg_attr(not(feature = "vsources-runtime"), allow(dead_code))]
+    tmdb_base: Mutex<Option<String>>,
+}
+
+fn default_tmdb_base() -> Option<String> {
+    if cfg!(test) {
+        None
+    } else {
+        Some(
+            std::env::var("VIPTV_TMDB_BASE")
+                .unwrap_or_else(|_| "https://api.themoviedb.org/3".into()),
+        )
+    }
 }
 
 const DEFAULT_ADDONS_STEP: &str = "default-addons";
@@ -132,6 +145,7 @@ impl LocalEngine {
             integration_jobs: Mutex::new(std::collections::HashMap::new()),
             subtitle_jobs: Mutex::new(std::collections::HashMap::new()),
             subtitle_selections: Mutex::new(std::collections::HashMap::new()),
+            tmdb_base: Mutex::new(default_tmdb_base()),
         };
         if seed_addons {
             if fresh && default_addons {
