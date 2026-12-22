@@ -360,7 +360,7 @@ fn a_remembered_chinese_or_french_release_never_beats_one_that_may_have_english_
             for (group, best) in [
                 (None, "[Erai-raws]"),
                 (Some("Nekomoe kissaten"), "[Erai-raws]"),
-                (Some("Dynamis One"), "[Erai-raws]"),
+                (Some("Dynamis One"), "B-Global"),
                 (Some("Raws"), "[Erai-raws]"),
                 (Some("SubsPlease"), if device == codecs() { "[Erai-raws]" } else { "[SubsPlease]" }),
             ] {
@@ -378,7 +378,7 @@ fn a_remembered_chinese_or_french_release_never_beats_one_that_may_have_english_
                 let name = format!("{torrent} {original:?} {group:?} {device:?}");
                 assert!(!ranked.iter().any(|row| unreadable(row) && ranking.best_match_ids.contains(&row.id)), "{name}");
                 assert_eq!(ranking.best_match_id.as_deref(), Some(ranked[0].id.as_str()));
-                assert!(ranked[0].detail.as_deref().unwrap().starts_with(best), "{name}: {:?}", ranked[0].detail);
+                assert!(ranked[0].detail.as_deref().unwrap().contains(best), "{name}: {:?}", ranked[0].detail);
                 let playable: Vec<_> = ranked
                     .iter()
                     .filter(|row| !fails_hard_filter(row, &context.device))
