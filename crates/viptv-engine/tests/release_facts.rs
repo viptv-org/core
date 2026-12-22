@@ -587,6 +587,9 @@ fn debrid_cache_markers_containers_audio_codecs_ten_bit_and_size_bytes() {
         "[ED download] EasyDebrid",
         "[Uncached] Debrid",
         "Torrentio ⏳\n4K",
+        "[RD⬇️] Comet 2160p",
+        "[TB⬇] Comet 1080p",
+        "Comet | ⬇️ Not Cached",
     ] {
         let f = facts(json!({
             "name": name,
@@ -604,6 +607,11 @@ fn debrid_cache_markers_containers_audio_codecs_ten_bit_and_size_bytes() {
         "behaviorHints": {"notWebReady": true}
     }));
     assert_eq!(unmarked.debrid_cached, None);
+    let download_count = facts(json!({
+        "name": "Direct\n1080p",
+        "title": "Movie.2024.1080p.WEB-DL.mkv\n⬇️ 1240 💾 2.1 GB"
+    }));
+    assert_eq!(download_count.debrid_cached, None);
     assert!(unmarked.video_ten_bit);
     assert_eq!(unmarked.not_web_ready, Some(true));
     assert_eq!(unmarked.container.as_deref(), Some("mkv"));
