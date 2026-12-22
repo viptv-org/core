@@ -664,3 +664,84 @@ fn audio_codecs_glued_to_counts_or_channels_and_on_stats_lines_are_read() {
     let stats = facts(json!({"name": "Torrentio\n1080p", "title": "Movie.2019.1080p.WEB-DL.x264-GRP\n👤 12 💾 6.5 GB ⚙️ RARBG 2160p REMUX"}));
     assert_eq!(stats.release_type.as_deref(), Some("web_dl"));
 }
+
+#[test]
+fn release_names_that_name_every_subtitle_language_list_them() {
+    for (title, expected) in [
+        ("[Group][Show][11][1080p][简日双语]", &["zh", "ja"][..]),
+        ("[Group][Show][11][1080p][繁日雙語]", &["zh", "ja"]),
+        ("[DBD-Raws][4K_HDR][Film][2160P][简繁日双语外挂][FLAC][MKV]", &["zh", "ja"]),
+        ("Film.2024.1080p.BluRay.中英字幕.x264", &["zh", "en"]),
+        ("Film.2024.1080p.国语中字.x264", &["zh"]),
+        ("[Group][Show][11][繁體][1080p]", &["zh"]),
+        ("[Group][Show][11][简][1080p]", &["zh"]),
+        ("[Group] Show - 11 [WEB-DL][CHT][1080p][AVC AAC]", &["zh"]),
+        ("[Group] Show - 11 [1080p][CHT][CHS]", &["zh"]),
+        ("[Group][Show][11][1080p][JPSC].mp4", &["ja", "zh"]),
+        ("[Group][Show][11][1080p][JPTC].mp4", &["ja", "zh"]),
+        ("[Group][Show][11][BIG5][720P]", &["zh"]),
+        ("[Group][Show][11][GB][720P]", &["zh"]),
+        ("[Group][Show][11][GB_JP][1080P]", &["ja", "zh"]),
+        ("Film.2024.1080p.CHS&ENG.x264", &["en", "zh"]),
+        ("[Group] Show - 11 (Baha 1920x1080 AVC AAC MP4)", &["zh"]),
+        ("[Group] Dan Da Dan - 11 [1080p][CHS]", &["zh"]),
+        ("The Show S01E11 SUBFRENCH 1080p WEB-DL x264-GRP", &["fr"]),
+        ("The Show S01E11 1080p WEB x264 VOSTFR", &["fr"]),
+        ("Dan Da Dan S01E11 VOSTFR 1080p", &["fr"]),
+        ("Film 2024 1080p WEBRip KORSUB", &["ko"]),
+        ("Film 2024 1080p WEB-DL x264 ESubs", &["en"]),
+        ("Film.2024.JAP.SUB.ITA.1080p", &["it"]),
+        ("Film.2024.iTA.ENG.AC3.SUB.iTA.ENG.1080p", &["it", "en"]),
+        ("Film 2024 1080p English Subbed", &["en"]),
+    ] {
+        let actual = facts(json!({"name": "Addon\n1080p", "title": title})).subtitle_languages;
+        let mut expected = strings(expected);
+        let mut actual_sorted = actual.clone();
+        expected.sort();
+        actual_sorted.sort();
+        assert_eq!(actual_sorted, expected, "{title}: {actual:?}");
+    }
+}
+
+#[test]
+fn subtitle_languages_stay_unknown_without_a_complete_list() {
+    for title in [
+        "[SubsPlease] Show - 11 (1080p).mkv",
+        "[Group] Show - 11 [1080p][MultiSub]\n👤 349 💾 1.36 GB ⚙️ Site\nMulti Subs / 🇬🇧 / 🇷🇺",
+        "Show S01E11 1080p\nMulti Subs / 🇫🇷",
+        "Show S01E11 1080p WEB H264-GRP\n🇮🇹 / 🇩🇪",
+        "Show S01E11 1080p WEB H264-GRP\n🇨🇳",
+        "[Group] Show - 11 [1080p][CHS][Multi-Subs]",
+        "[Group][Show][11][双语][1080p]",
+        "[Group][Show][11][简体双语][1080p]",
+        "[黒ネズミたち] 世界最強的魔女 / Show - 11 (B-Global 1920x1080 HEVC AAC MKV)",
+        "繁花 Blossoms Shanghai S01E11 1080p",
+        "简爱 Jane Eyre 2011 1080p",
+        "Film 2024 1080p [1.5GB]",
+        "Film 2024 1080p [6 44GB]",
+        "Film 2024 1080p 1.34 GB JPN",
+        "Ghosts (GB) S01E01 1080p",
+        "Baha Men Live 2001 1080p",
+        "Film.2024.ENG.AC3.SUB.ITA.1080p",
+        "Film.2024.ENG.SUB.ITA.1080p",
+        "Show 11 Japanese Subbed 1080p",
+        "Show 11 Korean Subbed 1080p",
+        "Show 11 (JAP+Sub) 1080p",
+        "Film 2024 TRUEFRENCH SUBFORCED 1080p",
+        "Subarashii Show 11 1080p",
+    ] {
+        let actual = facts(json!({"name": "Addon\n1080p", "title": title})).subtitle_languages;
+        assert!(actual.is_empty(), "{title}: {actual:?}");
+    }
+}
+
+#[test]
+fn declared_and_attached_subtitles_complete_the_release_name() {
+    let name = "Show S01E11 VOSTFR 1080p";
+    let declared = facts(json!({"title": name, "subtitle_languages": ["eng", "English", "pt-BR"]}));
+    assert_eq!(declared.subtitle_languages, strings(&["en", "pt-BR"]));
+    let attached = facts(json!({"title": name, "subtitles": [{"lang": "eng", "url": "x"}]}));
+    assert_eq!(attached.subtitle_languages, strings(&["fr", "en"]));
+    let unnamed = facts(json!({"title": "Show S01E11", "subtitles": [{"lang": "ara"}]}));
+    assert!(unnamed.subtitle_languages.is_empty());
+}

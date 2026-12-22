@@ -1,7 +1,7 @@
 //! SRC-BEST-MATCH-001 ranking keys and language tiers.
 use viptv_engine::preferences::{
     AudioCodecSupport, DecodeClass, DecodeSupport, DeviceCapability, HdrPreference, HdrSupport,
-    ProfilePreferences, RankingContext, SeriesMemory, VideoCodecSupport, decode_class,
+    ProfilePreferences, RankingContext, SeriesMemory, SubtitleMode, VideoCodecSupport, decode_class,
     language_tier, rank_sources,
 };
 use viptv_engine::stremio::SourceCandidate;
@@ -1124,4 +1124,125 @@ fn tier_aware_ranking_prefers_direct_proxy_remux_audio_transcode_video_transcode
     let mut no_gw_rows = vec![torrent, hi10p, direct];
     let no_gw_ranking = rank_sources(&mut no_gw_rows, &ProfilePreferences::default(), &no_gw_ctx);
     assert_eq!(no_gw_ranking.best_match_ids, vec!["direct-mp4"]);
+}
+
+fn subtitled(id: &str, subtitles: &[&str], audio: &[&str]) -> SourceCandidate {
+    with(id, |c| {
+        c.subtitle_languages = langs(subtitles);
+        c.audio_languages = langs(audio);
+    })
+}
+fn follows(audio: Option<&str>, subtitles: Option<&str>, mode: SubtitleMode) -> ProfilePreferences {
+    ProfilePreferences {
+        preferred_audio_language: audio.map(str::to_owned),
+        preferred_subtitle_language: subtitles.map(str::to_owned),
+        subtitle_mode: mode,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_release_known_to_be_unreadable_ranks_below_unknown_ones() {
+    let rows = || {
+        vec![
+            subtitled("chinese", &["zh"], &[]),
+            with("unknown-480p", |c| c.quality_height = Some(480)),
+            with("japanese", |c| c.audio_languages = langs(&["ja"])),
+        ]
+    };
+    for original in [None, Some("ja")] {
+        for audio in [None, Some("en")] {
+            for mode in [SubtitleMode::Foreign, SubtitleMode::Always] {
+                let order = ranked(rows(), &follows(audio, Some("en"), mode), original, None);
+                assert_eq!(order[2], "chinese", "{original:?} {audio:?} {mode:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn either_understood_audio_or_subtitles_keep_the_release_in_place() {
+    let unknown = || with("unknown", |c| c.quality_height = Some(720));
+    for (row, audio, subtitles, mode, original) in [
+        (subtitled("row", &["zh", "en"], &[]), Some("en"), "en", SubtitleMode::Foreign, None),
+        (subtitled("row", &["en-US"], &[]), Some("en"), "en", SubtitleMode::Always, None),
+        (subtitled("row", &["ko"], &["en"]), Some("en"), "en", SubtitleMode::Always, None),
+        (subtitled("row", &["fr"], &[]), Some("en"), "en", SubtitleMode::Foreign, Some("en")),
+        (subtitled("row", &["zh"], &[]), Some("ja"), "en", SubtitleMode::Foreign, Some("ja")),
+        (subtitled("row", &["zh"], &[]), Some("en"), "en", SubtitleMode::Never, Some("ja")),
+    ] {
+        let order = ranked(
+            vec![unknown(), row],
+            &follows(audio, Some(subtitles), mode),
+            original,
+            None,
+        );
+        assert_eq!(order, ["row", "unknown"], "{audio:?} {mode:?} {original:?}");
+    }
+}
+
+#[test]
+fn an_unnamed_dub_beside_foreign_subtitles_is_not_counted_as_missing() {
+    for flag in ["dual", "multi", "dubbed"] {
+        let mut row = subtitled("row", &["zh"], &[]);
+        row.audio_flags = langs(&[flag]);
+        let order = ranked(
+            vec![source("unmarked"), row],
+            &follows(Some("en"), Some("en"), SubtitleMode::Foreign),
+            Some("ja"),
+            None,
+        );
+        assert_eq!(order, ["row", "unmarked"], "{flag}");
+    }
+}
+
+#[test]
+fn always_shown_subtitles_must_be_readable_even_beside_the_preferred_audio() {
+    let order = ranked(
+        vec![subtitled("chinese", &["zh"], &["ja"]), with("plain", |c| c.audio_languages = langs(&["ja"]))],
+        &follows(Some("ja"), Some("en"), SubtitleMode::Always),
+        Some("ja"),
+        None,
+    );
+    assert_eq!(order, ["plain", "chinese"]);
+}
+
+#[test]
+fn an_unset_subtitle_language_follows_the_audio_language_then_english() {
+    let rows = || vec![subtitled("chinese", &["zh"], &[]), subtitled("french", &["fr"], &[]), source("plain")];
+    let french = ranked(rows(), &follows(Some("fr"), None, SubtitleMode::Foreign), None, None);
+    assert_eq!(french, ["french", "plain", "chinese"]);
+    let unset = ranked(rows(), &follows(None, None, SubtitleMode::Foreign), None, None);
+    assert_eq!(unset[0], "plain");
+}
+
+#[test]
+fn an_unreadable_release_is_best_only_when_nothing_else_exists_and_never_a_full_match() {
+    let mut rows = vec![subtitled("chinese", &["zh"], &[])];
+    let ranking = rank_sources(
+        &mut rows,
+        &follows(None, Some("en"), SubtitleMode::Foreign),
+        &context(None, None),
+    );
+    assert_eq!(ranking.best_match_id.as_deref(), Some("chinese"));
+    assert!(!ranking.best_match_fully_matches);
+}
+
+#[test]
+fn unknown_or_risky_decoding_is_better_than_a_release_nobody_can_read() {
+    let device = codec_device("avc", DecodeSupport::Supported, None);
+    let mut rows = vec![
+        with("chinese-avc", |c| {
+            c.subtitle_languages = langs(&["zh"]);
+            c.video_codec = Some("avc".into());
+        }),
+        source("no-codec-named"),
+    ];
+    let ranking = rank_sources(
+        &mut rows,
+        &follows(Some("en"), Some("en"), SubtitleMode::Foreign),
+        &RankingContext { device, ..Default::default() },
+    );
+    assert_eq!(ranking.best_match_ids, ["no-codec-named"]);
+    assert_eq!(rows[1].id, "chinese-avc");
 }
