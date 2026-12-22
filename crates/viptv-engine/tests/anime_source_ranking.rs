@@ -1,10 +1,10 @@
 //! Captured anime provider responses through the ranking seam: the audio
 //! evidence a provider declares decides the best match for the profile's
 //! preferred audio language.
-use serde_json::Value;
+use serde_json::{Value, json};
 use viptv_engine::preferences::{
-    ProfilePreferences, RankingContext, SourceRanking, fails_hard_filter, language_tier,
-    rank_sources,
+    DecodeSupport, DeviceCapability, ProfilePreferences, RankingContext, SeriesMemory,
+    SourceRanking, SubtitleMode, VideoCodecSupport, fails_hard_filter, language_tier, rank_sources,
 };
 use viptv_engine::stremio::{
     SourceCandidate, SourcePresentation, source_audio_languages, source_detail,
@@ -306,5 +306,90 @@ mod vsources {
             "ANIME_RANKING_CORPUS vsources_cases={} streams={streams_total} network_requests=0",
             cases.len()
         );
+    }
+}
+
+fn codecs() -> DeviceCapability {
+    DeviceCapability {
+        video_codecs: ["avc", "hevc"]
+            .map(|codec| VideoCodecSupport {
+                codec: codec.into(),
+                support: DecodeSupport::Supported,
+                max_height: None,
+            })
+            .into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_remembered_chinese_or_french_release_never_beats_one_that_may_have_english_subtitles() {
+    let corpus: Value = serde_json::from_str(include_str!(
+        "../../../tests/source-ranking-anime-subtitles-captured.json"
+    ))
+    .unwrap();
+    let streams = corpus["streams"].as_array().unwrap();
+    let preferences = ProfilePreferences {
+        preferred_subtitle_language: Some("en".into()),
+        subtitle_mode: SubtitleMode::Foreign,
+        ..preferences("en")
+    };
+    let unreadable = |row: &SourceCandidate| {
+        ["简日双语", "繁日雙語", "Baha", "[CHT]", "SUBFRENCH"]
+            .iter()
+            .any(|marker| row.detail.as_deref().unwrap().contains(marker))
+    };
+    for torrent in [true, false] {
+        let rows: Vec<_> = streams
+            .iter()
+            .enumerate()
+            .map(|(index, stream)| {
+                let mut stream = stream.clone();
+                if torrent {
+                    stream["infoHash"] = json!("0".repeat(40));
+                }
+                addon_candidate(&index.to_string(), "addon:torrentio", &stream)
+            })
+            .collect();
+        assert_eq!(rows.iter().filter(|row| unreadable(row)).count(), 6);
+        for (original, device) in [
+            (None, DeviceCapability::default()),
+            (Some("ja"), DeviceCapability::default()),
+            (None, codecs()),
+        ] {
+            for (group, best) in [
+                (None, "[Erai-raws]"),
+                (Some("Nekomoe kissaten"), "[Erai-raws]"),
+                (Some("Dynamis One"), "[Erai-raws]"),
+                (Some("Raws"), "[Erai-raws]"),
+                (Some("SubsPlease"), if device == codecs() { "[Erai-raws]" } else { "[SubsPlease]" }),
+            ] {
+                let mut ranked = rows.clone();
+                let context = RankingContext {
+                    original_language: original.map(str::to_owned),
+                    device: device.clone(),
+                    series_memory: group.map(|group| SeriesMemory {
+                        provider_id: "addon:torrentio".into(),
+                        binge_group: format!("torrentio|1080p|{group}"),
+                    }),
+                    ..Default::default()
+                };
+                let ranking = rank_sources(&mut ranked, &preferences, &context);
+                let name = format!("{torrent} {original:?} {group:?} {device:?}");
+                assert!(!ranked.iter().any(|row| unreadable(row) && ranking.best_match_ids.contains(&row.id)), "{name}");
+                assert_eq!(ranking.best_match_id.as_deref(), Some(ranked[0].id.as_str()));
+                assert!(ranked[0].detail.as_deref().unwrap().starts_with(best), "{name}: {:?}", ranked[0].detail);
+                let playable: Vec<_> = ranked
+                    .iter()
+                    .filter(|row| !fails_hard_filter(row, &context.device))
+                    .collect();
+                let first = playable.iter().position(|row| unreadable(row)).unwrap();
+                let order: Vec<_> = playable
+                    .iter()
+                    .map(|row| (row.id.as_str(), unreadable(row), &row.subtitle_languages))
+                    .collect();
+                assert!(playable[first..].iter().all(|row| unreadable(row)), "{name}: {order:?}");
+            }
+        }
     }
 }

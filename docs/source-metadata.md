@@ -33,6 +33,13 @@ Cached batches:
   `cargo test -p viptv-engine --test anime_source_ranking`. Provider URLs,
   infoHashes, trackers and site names are removed; release text is kept because
   it is the audio evidence.
+- `tests/source-ranking-anime-subtitles-captured.json`: one captured episode's
+  36 releases with English, Chinese, French and unnamed subtitles, replayed by
+  the same test.
+
+`ReleaseFacts.subtitle_languages` lists a release's subtitle languages only when
+its name gives the complete set. `Multi Subs`, flag lines and names that also
+mention another spoken language leave it empty, which ranking reads as unknown.
 
 `cargo test -p viptv-engine --test source_metadata --test streams --locked --jobs 2`
 checks all 942 cards in one batch and the actual local `read_streams` projection.

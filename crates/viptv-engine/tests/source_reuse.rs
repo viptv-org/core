@@ -205,3 +205,19 @@ fn remembered_unmarked_supplier_is_reused_even_with_profile_preferred_audio_lang
     assert!(result.preferred);
     assert_eq!(result.ids.first().map(String::as_str), Some("vidlink-1"));
 }
+#[test]
+fn a_remembered_supplier_is_not_reused_for_a_release_the_profile_cannot_follow() {
+    let mut chinese = row("chinese", "addon:manual", "CineStream", &[]);
+    chinese.subtitle_languages = vec!["zh".into()];
+    let mut plain = row("plain", "addon:manual", "CineStream", &[]);
+    plain.quality_height = Some(720);
+    let preferences = ProfilePreferences {
+        preferred_subtitle_language: Some("en".into()),
+        ..Default::default()
+    };
+    let reuse = |rows: &[SourceCandidate]| {
+        reusable_sources(rows, &memory(&[]), &preferences, &RankingContext::default()).unwrap()
+    };
+    assert_eq!(reuse(&[chinese.clone(), plain]).ids, vec!["plain"]);
+    assert!(!reuse(&[chinese]).ready);
+}
