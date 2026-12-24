@@ -44,7 +44,14 @@ pub(super) struct DiscoverState {
 pub(super) struct DiscoverPart {
     pub(super) id: String,
     pub(super) skip: Option<u32>,
-    pub(super) pageable: bool,
+    pub(super) paging: Paging,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Paging {
+    Skip,
+    WholeList,
+    OnePage,
 }
 
 impl LocalEngine {
