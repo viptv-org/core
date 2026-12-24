@@ -18,6 +18,8 @@ The shared planner emits one catalog request with repeated individually escaped 
 
 Legacy type-only defaults remain: remote chooses the first satisfiable catalog; native can merge the first satisfiable catalog from each assigned connection. A single explicit catalog/owner gives consistent one-request pageable behavior on both hosts.
 
+A remote page holds at most 200 titles, and `next_skip` continues right after the last entry it read. `aggregate_discovery` pages a catalog without `skip` support itself: pass it the whole list with `skip` as the position to start from, never a list that was already cut.
+
 Native catalogs publish their next offset as a decimal `next_cursor`, which the next plan sends back as `skip`. A native merged browse carries one offset per catalog in an opaque `next_cursor` instead, which the next plan sends back as `cursor`; entries name that plan's catalog requests. An exhausted catalog leaves the cursor, so it is never requested or shown again, and a merged page reports `complete` only when every catalog is finished. A catalog that did not answer keeps its offset and is retried by the next page. Clients pass a cursor back unchanged and keep the rest of the query identical.
 
 Simkl currently advertises scalar genre/timeframe controls over its bounded public trending feeds. Nonempty array selections are rejected; no undocumented network, exclusion or advanced discovery parameters are sent. Its official V1 genre API documents single-value path segments and asks TV/console clients to await richer V2 results. Library/watchlist filters are a separate contract.
