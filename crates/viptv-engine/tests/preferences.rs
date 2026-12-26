@@ -1,7 +1,9 @@
 #![cfg(feature = "runtime")]
 use viptv_engine::{
     Error,
-    preferences::{HdrPreference, ProfilePreferences, SourceSelection, SubtitleMode},
+    preferences::{
+        HdrPreference, MAX_SUBTITLE_LIFT, ProfilePreferences, SourceSelection, SubtitleEdge, SubtitleMode,
+    },
     profile::ProfileConfiguration,
     store::Store,
 };
@@ -242,4 +244,41 @@ fn source_selection_defaults_to_best_while_preserving_explicit_ask() {
     }))
     .unwrap();
     assert_eq!(omitted.source_selection, SourceSelection::Best);
+}
+#[test]
+fn subtitle_edge_and_lift_default_to_the_usual_look_and_survive_older_clients() {
+    let legacy = serde_json::json!({"preferred_audio_language":null,"preferred_subtitle_language":null,"subtitles_enabled":true,"source_selection":"ask","max_quality_height":null});
+    let migrated: ProfilePreferences = serde_json::from_value(legacy.clone()).unwrap();
+    assert_eq!((migrated.subtitle_edge_style, migrated.subtitle_lift), (SubtitleEdge::Auto, 0));
+    let wire = serde_json::to_value(&migrated).unwrap();
+    assert_eq!(wire["subtitle_edge_style"], "auto");
+    assert_eq!(wire["subtitle_lift"], 0);
+
+    for edge in ["auto", "outline", "shadow", "none"] {
+        let mut sent = wire.clone();
+        sent["subtitle_edge_style"] = serde_json::json!(edge);
+        sent["subtitle_lift"] = serde_json::json!(MAX_SUBTITLE_LIFT);
+        let saved = ProfilePreferences::from_update(sent.clone(), &migrated).unwrap();
+        assert!(saved.validate().is_ok(), "{edge}");
+        assert_eq!(serde_json::to_value(&saved).unwrap(), sent);
+
+        let kept = ProfilePreferences::from_update(legacy.clone(), &saved).unwrap();
+        assert_eq!(kept.subtitle_edge_style, saved.subtitle_edge_style, "{edge}");
+        assert_eq!(kept.subtitle_lift, MAX_SUBTITLE_LIFT);
+    }
+
+    let mut too_high = migrated.clone();
+    too_high.subtitle_lift = MAX_SUBTITLE_LIFT + 1;
+    assert!(too_high.validate().is_err());
+    for (key, value) in [
+        ("subtitle_edge_style", serde_json::json!("glow")),
+        ("subtitle_edge_style", serde_json::Value::Null),
+        ("subtitle_lift", serde_json::json!(-1)),
+        ("subtitle_lift", serde_json::json!(2.5)),
+        ("subtitle_lift", serde_json::json!("10")),
+    ] {
+        let mut invalid = wire.clone();
+        invalid[key] = value.clone();
+        assert!(ProfilePreferences::from_update(invalid, &migrated).is_err(), "{key}={value}");
+    }
 }
