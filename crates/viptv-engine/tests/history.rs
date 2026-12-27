@@ -214,7 +214,7 @@ fn opaque_episode_parent_survives_local_history_and_legacy_json_defaults() {
 #[test]
 fn resume_caption_uses_typed_episode_coordinates_before_remaining_time_and_never_invents_season(){
  use viptv_engine::{identity::EpisodeCoordinates,playback::resume_caption};
- let mut identity=card().identity;assert_eq!(resume_caption(&identity,22*60000),"22m left");identity.kind="series".into();identity.episode=Some(EpisodeCoordinates{order:"aired".into(),season:Some(1),episode:1});assert_eq!(resume_caption(&identity,22*60000),"S1 E1 · 22m left");identity.episode.as_mut().unwrap().season=None;assert_eq!(resume_caption(&identity,3000),"E1 · 3s left");identity.episode.as_mut().unwrap().episode=0;assert_eq!(resume_caption(&identity,3000),"E0 · 3s left");identity.kind="movie".into();assert_eq!(resume_caption(&identity,22*60000),"22m left");
+ let mut identity=card().identity;assert_eq!(resume_caption(&identity,Some(22*60000)).as_deref(),Some("22m left"));assert_eq!(resume_caption(&identity,None),None);identity.kind="series".into();identity.episode=Some(EpisodeCoordinates{order:"aired".into(),season:Some(1),episode:1});assert_eq!(resume_caption(&identity,Some(22*60000)).as_deref(),Some("S1 E1 · 22m left"));assert_eq!(resume_caption(&identity,None).as_deref(),Some("S1 E1"));identity.episode.as_mut().unwrap().season=None;assert_eq!(resume_caption(&identity,Some(3000)).as_deref(),Some("E1 · 3s left"));assert_eq!(resume_caption(&identity,None).as_deref(),Some("E1"));identity.episode.as_mut().unwrap().episode=0;assert_eq!(resume_caption(&identity,Some(3000)).as_deref(),Some("E0 · 3s left"));identity.kind="movie".into();assert_eq!(resume_caption(&identity,Some(22*60000)).as_deref(),Some("22m left"));assert_eq!(resume_caption(&identity,None),None);
 }
 #[test]
 fn episode_zero_progress_is_recorded_and_resumes_under_its_own_typed_coordinates(){
@@ -314,7 +314,10 @@ fn short_open_keeps_a_finished_title_until_five_percent_begins_a_rewatch() {
         for (position, duration, at) in [
             (4_999, 100_000, 2_000),
             (1, 100_000, 500),
-            (50_000, 0, 3_000),
+            (4_999, 0, 3_000),
+            (95_000, 0, 3_000),
+            (160_000, 0, 3_000),
+            (50_000, 0, 1_000),
             (3_000, 100_000, 2_500),
         ] {
             store
@@ -419,4 +422,140 @@ fn a_rewatch_reaches_five_percent_of_a_known_length() {
     ] {
         assert_eq!(reached_rewatch(position, duration), expected, "{position} of {duration}");
     }
+}
+
+#[test]
+fn a_place_without_a_length_resumes_until_the_title_is_finished_at_or_after_it() {
+    for episode in [false, true] {
+        let mut store = Store::memory().unwrap();
+        let a = ProfileConfiguration::local("local".into(), "alice".into(), "Alice".into());
+        store.save_profile(&a, None).unwrap();
+        let card = if episode {
+            episode_card("no-length-episode", "Episode")
+        } else {
+            titled_card("no-length-film", "Film")
+        };
+        store.record_playback(&a.scope, &card, 300_000, 0, 1_000).unwrap();
+        let saved = store.history(&a.scope, 10).unwrap().pop().unwrap();
+        assert!(saved.can_resume(), "episode={episode}");
+        assert!(!saved.finished(), "episode={episode}");
+        assert_eq!((saved.position_millis, saved.duration_millis), (300_000, 0), "episode={episode}");
+        assert_eq!(saved.completed_at_millis, None, "episode={episode}");
+        assert_eq!(saved.times_watched, Some(0), "episode={episode}");
+        assert_eq!(saved.card().progress, None, "episode={episode}");
+        assert_eq!(saved.card().subtitle.as_deref(), episode.then_some("S1 E1"), "episode={episode}");
+        for (completed_at, resumes) in [(999, true), (1_000, false), (1_001, false)] {
+            let mut finished = saved.clone();
+            finished.completed_at_millis = Some(completed_at);
+            assert_eq!(finished.can_resume(), resumes, "episode={episode}, {completed_at}");
+            assert_eq!(finished.finished(), !resumes, "episode={episode}, {completed_at}");
+            assert_eq!(finished.card().subtitle.as_deref() == Some("Watched"), !resumes, "episode={episode}, {completed_at}");
+        }
+    }
+}
+
+#[test]
+fn a_save_without_a_length_keeps_the_known_length_until_the_position_disproves_it() {
+    let mut store = Store::memory().unwrap();
+    let a = ProfileConfiguration::local("local".into(), "alice".into(), "Alice".into());
+    store.save_profile(&a, None).unwrap();
+    for (at, position, duration, stored, progress) in [
+        (1_000, 300_000, 0, 0, None),
+        (2_000, 600_000, 2_400_000, 2_400_000, Some(0.25)),
+        (3_000, 1_200_000, 0, 2_400_000, Some(0.5)),
+        (4_000, 600_000, 0, 2_400_000, Some(0.25)),
+        (5_000, 2_190_000, 0, 0, None),
+        (6_000, 2_500_000, 0, 0, None),
+        (7_000, 600_000, 0, 0, None),
+        (8_000, 750_000, 3_000_000, 3_000_000, Some(0.25)),
+    ] {
+        store.record_playback(&a.scope, &card(), position, duration, at).unwrap();
+        let saved = store.playback(&a.scope, "movie", "fixture-film").unwrap().unwrap();
+        assert_eq!(saved.position_millis, position, "{at}");
+        assert_eq!(saved.duration_millis, stored, "{at}");
+        assert_eq!(saved.progress(), progress, "{at}");
+        assert_eq!(saved.completed_at_millis, None, "{at}");
+        assert!(saved.can_resume(), "{at}");
+    }
+}
+
+#[test]
+fn a_finished_title_played_again_without_a_length_is_a_rewatch() {
+    for (position, stored, progress) in [(5_000, 100_000, Some(0.05)), (50_000, 100_000, Some(0.5)), (160_001, 0, None)] {
+        let mut store = Store::memory().unwrap();
+        let a = ProfileConfiguration::local("local".into(), "alice".into(), "Alice".into());
+        store.save_profile(&a, None).unwrap();
+        let read = |store: &Store| store.playback(&a.scope, "movie", "fixture-film").unwrap().unwrap();
+        store.record_playback(&a.scope, &card(), 95_000, 100_000, 1_000).unwrap();
+        store.record_playback(&a.scope, &card(), position, 0, 2_000).unwrap();
+        let rewatch = read(&store);
+        assert_eq!((rewatch.position_millis, rewatch.duration_millis), (position, stored), "{position}");
+        assert_eq!(rewatch.progress(), progress, "{position}");
+        assert_eq!(rewatch.completed_at_millis, Some(1_000), "{position}");
+        assert_eq!(rewatch.times_watched, Some(1), "{position}");
+        assert!(rewatch.can_resume(), "{position}");
+        store.record_playback(&a.scope, &card(), 1_000, 0, 3_000).unwrap();
+        assert_eq!(read(&store).position_millis, 1_000, "{position}");
+        assert!(read(&store).can_resume(), "{position}");
+        store.record_playback(&a.scope, &card(), 95_000, 100_000, 4_000).unwrap();
+        assert!(read(&store).finished(), "{position}");
+        assert_eq!(read(&store).times_watched, Some(2), "{position}");
+    }
+}
+
+#[test]
+fn a_save_without_a_length_is_judged_by_the_length_that_was_known() {
+    use viptv_engine::playback::{begins_rewatch, kept_length};
+    for (position, duration, stored, expected) in [
+        (300_000, 0, 0, 0),
+        (300_000, 0, 1_200_000, 1_200_000),
+        (1_079_999, 0, 1_200_000, 1_200_000),
+        (1_080_000, 0, 1_200_000, 0),
+        (1_300_000, 0, 1_200_000, 0),
+        (300_000, 2_400_000, 1_200_000, 2_400_000),
+        (1_100_000, 1_200_000, 0, 1_200_000),
+    ] {
+        assert_eq!(kept_length(position, duration, stored), expected, "{position} of {duration}, stored {stored}");
+    }
+    for (position, duration, finished_length, expected) in [
+        (59_999, 0, 1_200_000, false),
+        (60_000, 0, 1_200_000, true),
+        (1_079_999, 0, 1_200_000, true),
+        (1_080_000, 0, 1_200_000, false),
+        (1_260_000, 0, 1_200_000, false),
+        (1_260_001, 0, 1_200_000, true),
+        (179_999, 0, 0, false),
+        (180_000, 0, 0, true),
+        (59_999, 1_200_000, 0, false),
+        (60_000, 1_200_000, 60_000, true),
+    ] {
+        assert_eq!(begins_rewatch(position, duration, finished_length), expected, "{position} of {duration}, finished {finished_length}");
+    }
+}
+
+#[test]
+fn a_title_finished_without_a_length_starts_again_from_the_place_it_ended_at() {
+    let mut store = Store::memory().unwrap();
+    let a = ProfileConfiguration::local("local".into(), "alice".into(), "Alice".into());
+    store.save_profile(&a, None).unwrap();
+    store.record_playback(&a.scope, &card(), 1_200_000, 0, 1_000).unwrap();
+    let mut ended = store.playback(&a.scope, "movie", "fixture-film").unwrap().unwrap();
+    ended.completed_at_millis = Some(1_000);
+    for (position, duration, at, stays) in [
+        (59_999, 0, 2_000, true),
+        (60_000, 0, 2_000, false),
+        (60_000, 0, 1_000, true),
+        (1_190_000, 0, 2_000, true),
+        (1_260_001, 0, 2_000, false),
+        (60_000, 1_200_000, 2_000, false),
+    ] {
+        assert_eq!(ended.stays_finished(position, duration, at), stays, "{position} of {duration} at {at}");
+    }
+    let mut marked = ended.clone();
+    marked.position_millis = 0;
+    assert!(marked.stays_finished(179_999, 0, 2_000));
+    assert!(!marked.stays_finished(180_000, 0, 2_000));
+    let mut unfinished = ended;
+    unfinished.completed_at_millis = None;
+    assert!(!unfinished.stays_finished(1, 0, 1));
 }
