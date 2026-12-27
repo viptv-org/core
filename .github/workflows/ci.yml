@@ -48,6 +48,7 @@ jobs:
         run: |
           cargo run -p viptv-typegen
           cargo run -p viptv-typegen --bin engine
+          scripts/build-native-bindings.sh
       - name: Fail on stale generated output
         run: |
           git diff --exit-code
