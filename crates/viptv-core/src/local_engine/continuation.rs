@@ -10,7 +10,8 @@ use viptv_engine::{
     store::{PlayedTitle, SavedSeries},
 };
 
-const ENTRIES: usize = 12;
+const ROW_TITLES: u32 = 12;
+const PAGE_TITLES: u32 = 100;
 const WATCHED: &str = "Watched";
 
 struct Placed {
@@ -114,7 +115,7 @@ fn shown_card(raw: &str) -> Result<Card, CoreError> {
 }
 
 impl LocalEngine {
-    fn continuation(&self, scope: &Scope) -> Result<Vec<ContinuationEntry>, CoreError> {
+    fn continuation(&self, scope: &Scope, offset: u32, limit: u32) -> Result<(Vec<ContinuationEntry>, Option<String>), CoreError> {
         let now = now_millis()?;
         let mut placed = Vec::new();
         {
@@ -149,7 +150,9 @@ impl LocalEngine {
             let id = |title: &Placed| title.entry.card.identity.id.clone();
             b.at_millis.cmp(&a.at_millis).then_with(|| id(a).cmp(&id(b)))
         });
-        placed.truncate(ENTRIES);
+        let end = offset.saturating_add(limit);
+        let next_cursor = (placed.len() > end as usize).then(|| end.to_string());
+        let mut placed: Vec<_> = placed.into_iter().skip(offset as usize).take(limit as usize).collect();
         for Placed { entry, episode, .. } in &mut placed {
             self.merge_cached_presentation(scope, std::slice::from_mut(&mut entry.card))?;
             name_card(&mut entry.card, &entry.status, None, episode.as_deref());
@@ -157,11 +160,12 @@ impl LocalEngine {
                 entry.card.badges.push(WATCHED.into());
             }
         }
-        Ok(placed.into_iter().map(|title| title.entry).collect())
+        Ok((placed.into_iter().map(|title| title.entry).collect(), next_cursor))
     }
 
     pub(super) fn continue_row(&self, scope: &Scope) -> Result<Option<HomeRow>, CoreError> {
-        let cards: Vec<_> = self.continuation(scope)?.into_iter().map(|entry| entry.card).collect();
+        let (entries, _) = self.continuation(scope, 0, ROW_TITLES)?;
+        let cards: Vec<_> = entries.into_iter().map(|entry| entry.card).collect();
         if cards.is_empty() {
             return Ok(None);
         }
@@ -180,15 +184,16 @@ impl LocalEngine {
 
 #[uniffi::export]
 impl LocalEngine {
-    pub fn continue_watching(&self, profile: String) -> Result<String, CoreError> {
+    pub fn continue_watching(&self, profile: String, offset: u32, limit: u32) -> Result<String, CoreError> {
         let profile: ProfileConfiguration =
             serde_json::from_str(&self.profile(profile)?).map_err(|_| CoreError::Bridge)?;
+        let (entries, next_cursor) = self.continuation(&profile.scope, offset, limit.clamp(1, PAGE_TITLES))?;
         let page = ContinuationPage {
             revision: self.home_revision(&profile.scope)?,
-            entries: self.continuation(&profile.scope)?,
             scope: profile.scope,
-            next_cursor: None,
-            complete: true,
+            complete: next_cursor.is_none(),
+            entries,
+            next_cursor,
         };
         serde_json::to_string(&page).map_err(|_| CoreError::Bridge)
     }
