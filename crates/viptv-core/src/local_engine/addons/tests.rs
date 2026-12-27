@@ -628,17 +628,20 @@ fn a_first_start_without_secure_storage_leaves_nothing_and_the_next_one_starts_o
 #[test]
 fn a_start_that_cannot_save_leaves_no_address_and_the_next_one_installs_the_addon() {
     let device = Device::new();
+    let database = rusqlite::Connection::open(device.path()).unwrap();
     let path = device.path();
     let vault = FailingVault::failing(move || {
-        Store::open(&path)
+        rusqlite::Connection::open(&path)
             .unwrap()
-            .save_profile(&ProfileConfiguration::local("local".into(), "default".into(), "Sam".into()), None)
+            .execute_batch("CREATE TRIGGER disk_full BEFORE INSERT ON engine_connections BEGIN SELECT RAISE(ABORT,'full'); END")
             .unwrap();
         Ok(())
     });
     assert!(matches!(device.start(&vault), Err(CoreError::Bridge)));
+    assert!(device.store().profiles("local", "local").unwrap().is_empty());
     assert!(device.store().connections("local").unwrap().is_empty());
     assert!(vault.held.0.lock().unwrap().is_empty());
+    database.execute_batch("DROP TRIGGER disk_full").unwrap();
     vault.repair();
     assert_cinemeta_on_home(&device.start(&vault).unwrap(), "default", "the next start");
 }

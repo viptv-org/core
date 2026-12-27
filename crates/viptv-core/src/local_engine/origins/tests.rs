@@ -855,8 +855,21 @@ fn playback_media_context_distinguishes_same_connector_titles_remaps_and_episode
 
 #[path = "delegation_tests.rs"]
 mod delegation;
+#[path = "finished_series_tests.rs"]
+mod finished_series;
 
 fn opened_series(engine: &LocalEngine, provider: &str, id: &str) -> DetailSnapshot {
+    opened_episodes(engine, provider, id, json!([
+        {"id":format!("{id}:1:1"),"title":"First Light","season":1,"episode":1},
+        {"id":format!("{id}:1:2"),"title":"The Long Way Round","season":1,"episode":2},
+    ]))
+}
+
+fn series_body(id: &str, videos: Value) -> String {
+    json!({"meta":{"id":id,"type":"series","name":"Paper Lanterns","releaseInfo":"2024-","videos":videos}}).to_string()
+}
+
+fn opened_episodes(engine: &LocalEngine, provider: &str, id: &str, videos: Value) -> DetailSnapshot {
     let plan: Value = serde_json::from_str(
         &engine
             .plan_detail_for_origin(
@@ -868,13 +881,9 @@ fn opened_series(engine: &LocalEngine, provider: &str, id: &str) -> DetailSnapsh
             .unwrap(),
     )
     .unwrap();
-    let body = json!({"meta":{"id":id,"type":"series","name":"Paper Lanterns","releaseInfo":"2024-","videos":[
-        {"id":format!("{id}:1:1"),"title":"First Light","season":1,"episode":1},
-        {"id":format!("{id}:1:2"),"title":"The Long Way Round","season":1,"episode":2},
-    ]}});
     serde_json::from_str(
         &engine
-            .project_detail(plan["operation"].as_str().unwrap().into(), body.to_string(), 0)
+            .project_detail(plan["operation"].as_str().unwrap().into(), series_body(id, videos), 0)
             .unwrap(),
     )
     .unwrap()
