@@ -198,7 +198,7 @@ fn the_list_says_what_each_card_stands_for() {
     played_at(&f.engine, &show("waiting", "2100-01-13T00:00:00.000Z"), FINISHED, 20);
     played_at(&f.engine, &show("undated", ""), FINISHED, 10);
     let page: viptv_engine::continuation::ContinuationPage =
-        serde_json::from_str(&f.engine.continue_watching("default".into()).unwrap()).unwrap();
+        serde_json::from_str(&f.engine.continue_watching("default".into(), 0, 24).unwrap()).unwrap();
     assert!(page.complete);
     let shown = page
         .entries
@@ -254,7 +254,7 @@ fn removed_at(engine: &LocalEngine, card: &Card, at: u64) {
 
 fn assert_away(engine: &LocalEngine, context: &str) {
     assert!(row(engine).is_empty(), "{context}");
-    let page: Value = serde_json::from_str(&engine.continue_watching("default".into()).unwrap()).unwrap();
+    let page: Value = serde_json::from_str(&engine.continue_watching("default".into(), 0, 24).unwrap()).unwrap();
     assert_eq!(page["entries"], json!([]), "{context}");
 }
 
@@ -339,25 +339,38 @@ fn a_removal_leaves_the_same_id_of_another_addon_alone() {
 }
 
 #[test]
-fn the_list_has_every_title_and_the_home_row_its_newest_twelve() {
-    fn list(engine: &LocalEngine) -> Vec<String> {
-        let page: Value = serde_json::from_str(&engine.continue_watching("default".into()).unwrap()).unwrap();
-        assert_eq!((&page["complete"], page["next_cursor"].as_str()), (&json!(true), None));
+fn the_list_pages_through_every_title_and_the_home_row_has_its_newest_twelve() {
+    fn page(engine: &LocalEngine, offset: u32, limit: u32) -> (Vec<String>, Option<u32>) {
+        let page: Value = serde_json::from_str(&engine.continue_watching("default".into(), offset, limit).unwrap()).unwrap();
+        let next: Option<u32> = page["next_cursor"].as_str().map(|next| next.parse().unwrap());
+        assert_eq!(page["complete"], json!(next.is_none()));
         let id = |entry: &Value| entry["card"]["identity"]["id"].as_str().unwrap().to_owned();
-        page["entries"].as_array().unwrap().iter().map(id).collect()
+        (page["entries"].as_array().unwrap().iter().map(id).collect(), next)
+    }
+    fn list(engine: &LocalEngine) -> Vec<String> {
+        let (mut titles, mut next) = page(engine, 0, 24);
+        while let Some(offset) = next {
+            let (more, after) = page(engine, offset, 24);
+            titles.extend(more);
+            next = after;
+        }
+        titles
     }
     let shelf = |engine: &LocalEngine| row(engine).into_iter().map(|card| card.identity.id).collect::<Vec<_>>();
     let f = fixture();
-    let films: Vec<_> = (0..30).map(|number| hint(&f.engine, &f.providers[0], "movie", &format!("film-{number}"))).collect();
+    let films: Vec<_> = (0..105).map(|number| hint(&f.engine, &f.providers[0], "movie", &format!("film-{number}"))).collect();
     for (at, film) in films.iter().enumerate() {
         played_at(&f.engine, film, HALF, at as u64 + 1);
     }
     let mut newest_first: Vec<_> = films.iter().rev().map(|film| film.identity.id.clone()).collect();
     assert_eq!(list(&f.engine), newest_first);
     assert_eq!(shelf(&f.engine), newest_first[..12]);
+    assert_eq!(page(&f.engine, 0, 500), (newest_first[..100].to_vec(), Some(100)), "one read is never longer than a hundred");
+    assert_eq!(page(&f.engine, 100, 100), (newest_first[100..].to_vec(), None));
+    assert_eq!(page(&f.engine, 105, 24), (vec![], None));
 
-    remove(&f.engine, &films[25]);
-    newest_first.retain(|id| *id != films[25].identity.id);
+    remove(&f.engine, &films[100]);
+    newest_first.retain(|id| *id != films[100].identity.id);
     assert_eq!(list(&f.engine), newest_first);
     assert_eq!(shelf(&f.engine), newest_first[..12], "the next title moves up");
 }
