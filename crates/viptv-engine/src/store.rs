@@ -18,9 +18,11 @@ mod played_titles;
 mod profiles;
 mod series;
 mod preferences;
+mod watched;
 pub use place::{Correction, Save};
 pub use played_titles::PlayedTitle;
 pub use series::SavedSeries;
+pub use watched::{WATCHED, strip_watched};
 
 impl Store {
     pub fn open(path: &std::path::Path) -> Result<Self, Error> {

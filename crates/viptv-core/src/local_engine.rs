@@ -194,7 +194,7 @@ impl LocalEngine {
         let mut queue: Vec<_> = self.continue_row(&profile.scope)?.into_iter().collect();
         queue.extend(self.favorites_row(&profile.scope)?);
         let revision = self.home_revision(&profile.scope)?;
-        let snapshot = viptv_engine::presentation::HomeSnapshot {
+        let mut snapshot = viptv_engine::presentation::HomeSnapshot {
             revision,
             scope: profile.scope,
             hero: None,
@@ -202,6 +202,7 @@ impl LocalEngine {
             rows: queue,
             complete: true,
         };
+        self.mark_home(&mut snapshot)?;
         serde_json::to_string(&snapshot).map_err(|_| CoreError::Bridge)
     }
 

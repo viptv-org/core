@@ -7,12 +7,11 @@ use viptv_engine::{
     },
     playback::PlaybackRecord,
     presentation::{Card, HomeRow, RowState},
-    store::SavedSeries,
+    store::{SavedSeries, WATCHED},
 };
 
 const ROW_TITLES: u32 = 12;
 const PAGE_TITLES: u32 = 100;
-const WATCHED: &str = "Watched";
 
 struct Placed {
     at_millis: u64,

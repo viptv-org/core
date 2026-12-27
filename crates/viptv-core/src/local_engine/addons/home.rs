@@ -168,15 +168,16 @@ impl LocalEngine {
         let featured = viptv_engine::home::select_featured(&rows);
         let hero = featured.first().cloned();
         let complete = rows.iter().all(|row| row.state != RowState::Pending);
-        serde_json::to_string(&HomeSnapshot {
+        let mut home = HomeSnapshot {
             scope: plan.scope.clone(),
             revision: self.home_revision(&plan.scope)?,
             hero,
             featured,
             rows,
             complete,
-        })
-        .map_err(|_| CoreError::Bridge)
+        };
+        self.mark_home(&mut home)?;
+        serde_json::to_string(&home).map_err(|_| CoreError::Bridge)
     }
 
     pub fn project_home(&self, id: String, raw_results: String) -> Result<String, CoreError> {
@@ -279,14 +280,25 @@ impl LocalEngine {
                 rows.insert(0, queue);
             }
         }
-        serde_json::to_string(&HomeSnapshot {
+        let mut home = HomeSnapshot {
             scope: pending.scope.clone(),
             revision: self.home_revision(&pending.scope)?,
             hero,
             featured,
             rows,
             complete: true,
-        })
-        .map_err(|_| CoreError::Bridge)
+        };
+        self.mark_home(&mut home)?;
+        serde_json::to_string(&home).map_err(|_| CoreError::Bridge)
+    }
+}
+
+impl LocalEngine {
+    pub(in crate::local_engine) fn mark_home(&self, home: &mut HomeSnapshot) -> Result<(), CoreError> {
+        let lists = home.rows.iter_mut().filter(|row| row.id != "continue").flat_map(|row| &mut row.cards);
+        let cards = lists.chain(&mut home.hero).chain(&mut home.featured);
+        let store = self.store.lock().map_err(|_| CoreError::Bridge)?;
+        let _ = store.mark_watched(&home.scope, cards);
+        Ok(())
     }
 }

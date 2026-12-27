@@ -229,6 +229,7 @@ impl LocalEngine {
         if snapshots.len() >= 128 {
             snapshots.clear();
         }
+        let scope = pending.scope.clone();
         snapshots.insert(
             (
                 pending.scope.profile_id.clone(),
@@ -245,8 +246,16 @@ impl LocalEngine {
                 pending.producer_revision,
             ),
         );
+        mark_detail(&store, &scope, &mut detail);
         serde_json::to_string(&detail).map_err(|_| CoreError::Bridge)
     }
+}
+
+pub(super) fn mark_detail(store: &Store, scope: &Scope, detail: &mut viptv_engine::presentation::DetailSnapshot) {
+    let cards = std::iter::once(&mut detail.item)
+        .chain(&mut detail.episodes)
+        .chain(&mut detail.recommendations);
+    let _ = store.mark_watched(scope, cards);
 }
 
 pub(super) struct PendingEnrichment {
@@ -512,6 +521,7 @@ impl LocalEngine {
         if current.scope != pending.scope {
             return Err(CoreError::Bridge);
         }
+        self.mark_home(&mut pending.snapshot)?;
         serde_json::to_string(&pending.snapshot).map_err(|_| CoreError::Bridge)
     }
 }

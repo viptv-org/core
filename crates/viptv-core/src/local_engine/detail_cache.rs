@@ -341,7 +341,7 @@ impl LocalEngine {
                 None
             }
         };
-        if let Some(snapshot) = snapshot {
+        if let Some(mut snapshot) = snapshot {
             if let Some(origin) = snapshot.item.metadata_origin.as_ref() {
                 if store
                     .validate_metadata_origin(&current.scope, origin)
@@ -411,6 +411,7 @@ impl LocalEngine {
                 }
             }
             self.remember_detail_cards(&current.scope, &snapshot)?;
+            detail::mark_detail(&store, &current.scope, &mut snapshot);
             Ok(Some(
                 serde_json::to_string(&snapshot).map_err(|_| CoreError::Bridge)?,
             ))

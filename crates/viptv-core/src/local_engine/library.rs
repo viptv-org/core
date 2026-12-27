@@ -116,7 +116,7 @@ impl LocalEngine {
             .map_err(|_| CoreError::Bridge)?
             .as_millis() as u64;
         let lower = added_lower_bound(&query, now);
-        let snapshot = project(
+        let mut snapshot = project(
             scope,
             revision,
             query,
@@ -145,6 +145,7 @@ impl LocalEngine {
         {
             return Err(CoreError::InvalidInput);
         }
+        let _ = store.mark_watched(&snapshot.scope, &mut snapshot.cards);
         serde_json::to_string(&snapshot).map_err(|_| CoreError::Bridge)
     }
     pub fn library(&self, profile: String, offset: u32, limit: u32) -> Result<String, CoreError> {
@@ -161,6 +162,7 @@ impl LocalEngine {
             (scope, page)
         };
         self.merge_cached_presentation(&scope, &mut page.cards)?;
+        let _ = self.store.lock().map_err(|_| CoreError::Bridge)?.mark_watched(&scope, &mut page.cards);
         serde_json::to_string(&page).map_err(|_| CoreError::Bridge)
     }
     pub fn save_favorite(

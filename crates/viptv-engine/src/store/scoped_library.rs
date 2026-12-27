@@ -52,7 +52,7 @@ pub(super) fn raw_key(card: &Card) -> Result<Key, Error> {
         card.identity.id.clone(),
     ))
 }
-fn verified_key(card: &Card) -> Result<Key, Error> {
+pub(super) fn verified_key(card: &Card) -> Result<Key, Error> {
     let mut stored = card.clone();
     stored.identity = verified_storage_identity(card);
     raw_key(&stored)

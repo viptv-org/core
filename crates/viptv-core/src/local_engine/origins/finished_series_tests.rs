@@ -6,6 +6,9 @@ const FINISHED: u64 = 95_000;
 const AFTER_ITS_RELEASE: u64 = 1_600_000_000_000;
 const LONG_AFTER: u64 = 4_000_000_000_000;
 
+#[path = "watched_tests.rs"]
+mod watched;
+
 fn restarted(f: &Fixture) -> LocalEngine {
     LocalEngine::without_default_addons(f.dir.join("local.sqlite").to_string_lossy().into(), f.secrets.clone()).unwrap()
 }
