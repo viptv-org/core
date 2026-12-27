@@ -632,17 +632,32 @@ impl Store {
         duration: u64,
         at: u64,
     ) -> Result<(), Error> {
-        if card.metadata_origin.is_none() {
-            return self.record_playback_named(scope, card, series_title, position, duration, at);
-        }
-        self.record_scoped_playback(scope, card, position, duration, at, true, series_title)
+        self.save_verified_place(
+            scope,
+            card,
+            series_title,
+            Save::Played { position_millis: position, duration_millis: duration },
+            at,
+        )
     }
-    pub(super) fn record_scoped_playback(
+    pub fn save_verified_place(
         &mut self,
         scope: &Scope,
         card: &Card,
-        position: u64,
-        duration: u64,
+        series_title: Option<&str>,
+        save: Save,
+        at: u64,
+    ) -> Result<(), Error> {
+        if card.metadata_origin.is_none() {
+            return self.save_place(scope, card, series_title, save, at);
+        }
+        self.save_scoped_place(scope, card, save, at, true, series_title)
+    }
+    pub(super) fn save_scoped_place(
+        &mut self,
+        scope: &Scope,
+        card: &Card,
+        save: Save,
         at: u64,
         verified: bool,
         series_title: Option<&str>,
@@ -652,19 +667,15 @@ impl Store {
             || card.identity.id.is_empty()
             || card.identity.id.len() > 512
             || card.title.chars().count() > 512
-            || duration > 7 * 24 * 3600 * 1000
-            || position > 7 * 24 * 3600 * 1000
-            || (duration > 0
-                && position > duration.saturating_add(crate::playback::PAST_LENGTH_MILLIS))
+            || !save.is_valid()
             || at == 0
         {
             return Err(Error::InvalidQuery);
         }
-        if position == 0 {
+        if save.is_before_the_start() {
             return Ok(());
         }
         let origin = card.metadata_origin.as_ref().ok_or(Error::InvalidQuery)?;
-        self.validate_metadata_origin(scope, origin)?;
         let desired = verified_key(card)?;
         let mut old = self
             .stored_lookup::<PlaybackRecord>(scope, "playback", card)?
@@ -675,6 +686,9 @@ impl Store {
             });
         if old.is_none() && !verified {
             old = self.exact_scoped_key::<PlaybackRecord>(scope, "playback", &raw_key(card)?)?;
+        }
+        if old.is_none() || !save.is_correction() {
+            self.validate_metadata_origin(scope, origin)?;
         }
         if verified
             && desired.0 != "shared"
@@ -694,25 +708,16 @@ impl Store {
         let previous = self
             .playback_key(scope, &key)?
             .or_else(|| old.as_ref().map(|saved| saved.value.clone()));
-        if previous
-            .as_ref()
-            .is_some_and(|old| old.stays_finished(position, duration, at))
-        {
-            return Ok(());
-        }
-        let duration = crate::playback::kept_length(
-            position,
-            duration,
-            previous.as_ref().map_or(0, |old| old.duration_millis),
-        );
         let stored = previous
             .as_ref()
             .map(|old| old.updated_at_millis)
             .into_iter()
             .chain(old.as_ref().map(|saved| saved.value.updated_at_millis))
             .max();
-        let at = super::playback::monotonic_timestamp(stored, at);
-        let completed = crate::playback::reached_completion(position, duration);
+        let Some(place) = self.place(scope, save, previous.as_ref(), stored, at)? else {
+            return Ok(());
+        };
+        let at = place.updated_at_millis;
         let mut presentation = card.clone();
         if !verified {
             if let Some(saved) = old.as_ref() {
@@ -728,19 +733,9 @@ impl Store {
         let (title, episode_title) =
             crate::playback::saved_titles(card, series_title, previous.as_ref());
         presentation.title = episode_title;
-        let count = match &previous {
-            None => Some(u64::from(completed)),
-            Some(old) => old.times_watched.map(|count| {
-                if completed && !crate::playback::reached_completion(old.position_millis, old.duration_millis) {
-                    count.saturating_add(1)
-                } else {
-                    count
-                }
-            }),
-        };
         let record = PlaybackRecord {
             metadata_origin: presentation.metadata_origin.clone(),
-            times_watched: count,
+            times_watched: place.times_watched,
             identity: presentation.identity.clone(),
             parent_identity: presentation.parent_identity.clone(),
             provider_id: presentation.provider_id.clone(),
@@ -748,14 +743,10 @@ impl Store {
             poster: presentation.poster.clone(),
             landscape: presentation.landscape.clone(),
             presentation: Some(presentation),
-            position_millis: position,
-            duration_millis: duration,
+            position_millis: place.position_millis,
+            duration_millis: place.duration_millis,
             updated_at_millis: at,
-            completed_at_millis: if completed {
-                Some(at)
-            } else {
-                previous.and_then(|old| old.completed_at_millis)
-            },
+            completed_at_millis: place.completed_at_millis,
         };
         let tx = self.db.transaction().map_err(|_| Error::Storage)?;
         let lookup_origin = origin.key()?;
@@ -774,6 +765,9 @@ impl Store {
                 record.presentation.as_ref().ok_or(Error::Storage)?,
                 at,
             )?;
+        }
+        if let Some(removed_at) = save.stays_removed_since() {
+            super::played_titles::keep_removed(&tx, scope, &key, removed_at, at)?;
         }
         tx.commit().map_err(|_| Error::Storage)
     }
