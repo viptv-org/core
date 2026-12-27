@@ -36,6 +36,15 @@ pub enum CoreError {
     TmdbUnavailable,
     #[error("VIPTV Sources could not run. Check its TMDB key in Source integrations.")]
     VsourcesUnavailable,
+    #[error("This device has no secure storage for add-on addresses")]
+    SecureStorageUnavailable,
+}
+
+#[cfg(feature = "native")]
+impl From<uniffi::UnexpectedUniFFICallbackError> for CoreError {
+    fn from(_: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Bridge
+    }
 }
 
 #[cfg_attr(feature = "native", derive(uniffi::Object))]
