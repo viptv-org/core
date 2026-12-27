@@ -3,6 +3,7 @@ use super::*;
 const LENGTH: u64 = 100_000;
 const HALF: u64 = 50_000;
 const FINISHED: u64 = 95_000;
+const AFTER_ITS_RELEASE: u64 = 1_600_000_000_000;
 
 fn restarted(f: &Fixture) -> LocalEngine {
     LocalEngine::without_default_addons(f.dir.join("local.sqlite").to_string_lossy().into(), f.secrets.clone()).unwrap()
@@ -129,7 +130,7 @@ fn an_episode_finished_before_its_series_was_known_moves_on_with_the_details() {
         episode: None,
         edition: None,
     });
-    played_at(&f.engine, &episode, FINISHED, 10);
+    played_at(&f.engine, &episode, FINISHED, AFTER_ITS_RELEASE);
     assert_eq!(only(&f.engine, "before").badges, ["Watched"]);
 
     let cards = enriched(&f.engine, "private-show", videos);
@@ -212,6 +213,22 @@ fn the_list_says_what_each_card_stands_for() {
     let waited_for = page.entries[2].next_episode.as_ref().unwrap();
     assert_eq!(waited_for.identity.id, "waiting:1:2");
     assert_eq!(waited_for.released_at_date.as_deref(), Some("2100-01-13"));
+}
+
+#[test]
+fn history_names_the_show_and_its_episode() {
+    let f = fixture();
+    let videos = episodes("private-show", &["2020-01-06T00:00:00.000Z", "2020-01-13T00:00:00.000Z"]);
+    let details = opened_episodes(&f.engine, &f.providers[0], "private-show", videos);
+    play(&f.engine, &details.episodes[1], HALF);
+    let film = detail(&f.engine, &hint(&f.engine, &f.providers[0], "movie", "film"), None);
+    played_at(&f.engine, &film, HALF, 10);
+    let history: Value = serde_json::from_str(&restarted(&f).history("default".into()).unwrap()).unwrap();
+    assert_eq!(history[0]["card"]["identity"]["id"], "private-show:1:2");
+    assert_eq!(history[0]["card"]["title"], "Paper Lanterns");
+    assert_eq!(history[0]["episode_title"], "The Long Way Round");
+    assert_eq!(history[1]["card"]["title"], film.title.as_str());
+    assert!(history[1].get("episode_title").is_none());
 }
 
 #[test]
