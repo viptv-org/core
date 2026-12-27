@@ -337,3 +337,27 @@ fn a_removal_leaves_the_same_id_of_another_addon_alone() {
     let stranger = hint(&f.engine, &f.providers[0], "series", "never-played");
     assert!(f.engine.remove_from_continue_watching("default".into(), serde_json::to_string(&stranger).unwrap()).is_err());
 }
+
+#[test]
+fn the_list_has_every_title_and_the_home_row_its_newest_twelve() {
+    fn list(engine: &LocalEngine) -> Vec<String> {
+        let page: Value = serde_json::from_str(&engine.continue_watching("default".into()).unwrap()).unwrap();
+        assert_eq!((&page["complete"], page["next_cursor"].as_str()), (&json!(true), None));
+        let id = |entry: &Value| entry["card"]["identity"]["id"].as_str().unwrap().to_owned();
+        page["entries"].as_array().unwrap().iter().map(id).collect()
+    }
+    let shelf = |engine: &LocalEngine| row(engine).into_iter().map(|card| card.identity.id).collect::<Vec<_>>();
+    let f = fixture();
+    let films: Vec<_> = (0..30).map(|number| hint(&f.engine, &f.providers[0], "movie", &format!("film-{number}"))).collect();
+    for (at, film) in films.iter().enumerate() {
+        played_at(&f.engine, film, HALF, at as u64 + 1);
+    }
+    let mut newest_first: Vec<_> = films.iter().rev().map(|film| film.identity.id.clone()).collect();
+    assert_eq!(list(&f.engine), newest_first);
+    assert_eq!(shelf(&f.engine), newest_first[..12]);
+
+    remove(&f.engine, &films[25]);
+    newest_first.retain(|id| *id != films[25].identity.id);
+    assert_eq!(list(&f.engine), newest_first);
+    assert_eq!(shelf(&f.engine), newest_first[..12], "the next title moves up");
+}

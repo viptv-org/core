@@ -10,7 +10,7 @@ use viptv_engine::{
     store::{PlayedTitle, SavedSeries},
 };
 
-const ENTRIES: usize = 12;
+const ROW_TITLES: usize = 12;
 const WATCHED: &str = "Watched";
 
 struct Placed {
@@ -114,7 +114,7 @@ fn shown_card(raw: &str) -> Result<Card, CoreError> {
 }
 
 impl LocalEngine {
-    fn continuation(&self, scope: &Scope) -> Result<Vec<ContinuationEntry>, CoreError> {
+    fn continuation(&self, scope: &Scope, titles: usize) -> Result<Vec<ContinuationEntry>, CoreError> {
         let now = now_millis()?;
         let mut placed = Vec::new();
         {
@@ -149,7 +149,7 @@ impl LocalEngine {
             let id = |title: &Placed| title.entry.card.identity.id.clone();
             b.at_millis.cmp(&a.at_millis).then_with(|| id(a).cmp(&id(b)))
         });
-        placed.truncate(ENTRIES);
+        placed.truncate(titles);
         for Placed { entry, episode, .. } in &mut placed {
             self.merge_cached_presentation(scope, std::slice::from_mut(&mut entry.card))?;
             name_card(&mut entry.card, &entry.status, None, episode.as_deref());
@@ -161,7 +161,7 @@ impl LocalEngine {
     }
 
     pub(super) fn continue_row(&self, scope: &Scope) -> Result<Option<HomeRow>, CoreError> {
-        let cards: Vec<_> = self.continuation(scope)?.into_iter().map(|entry| entry.card).collect();
+        let cards: Vec<_> = self.continuation(scope, ROW_TITLES)?.into_iter().map(|entry| entry.card).collect();
         if cards.is_empty() {
             return Ok(None);
         }
@@ -185,7 +185,7 @@ impl LocalEngine {
             serde_json::from_str(&self.profile(profile)?).map_err(|_| CoreError::Bridge)?;
         let page = ContinuationPage {
             revision: self.home_revision(&profile.scope)?,
-            entries: self.continuation(&profile.scope)?,
+            entries: self.continuation(&profile.scope, usize::MAX)?,
             scope: profile.scope,
             next_cursor: None,
             complete: true,
