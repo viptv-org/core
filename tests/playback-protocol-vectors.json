@@ -717,5 +717,41 @@
       "errorCode": null,
       "error": null
     }
+  },
+  {
+    "name": "A source without a picture keeps its sound",
+    "kind": "playbackV2",
+    "input": "{\"id\":\"clock_fixture\",\"status\":\"ready\",\"expires_at\":1800000060,\"renew_after_seconds\":20,\"delivery\":{\"kind\":\"gateway\",\"url\":\"https://gateway.example/media/viewer/token/index.m3u8\",\"format\":\"hls\",\"mode\":\"remux\",\"video_mode\":\"none\",\"audio_mode\":\"copy\",\"position\":0.0,\"timeline_offset_seconds\":48.6,\"duration\":600.0,\"live\":false,\"audio_tracks\":[],\"subtitle_tracks\":[],\"selected_audio\":null,\"selected_subtitle\":null,\"subtitles_supported\":false}}",
+    "output": {
+      "id": "clock_fixture",
+      "status": "ready",
+      "expiresAt": 1800000060000,
+      "renewAfterSeconds": 20,
+      "session": {
+        "headers": {},
+        "id": "clock_fixture",
+        "url": "https://gateway.example/media/viewer/token/index.m3u8",
+        "format": "hls",
+        "mode": "remux",
+        "videoMode": "none",
+        "audioMode": "copy",
+        "position": 0.0,
+        "timelineOffsetSeconds": 48.6,
+        "duration": 600.0,
+        "live": false,
+        "audioTracks": [],
+        "subtitleTracks": [],
+        "subtitlesSupported": false,
+        "deliveryKind": "gateway"
+      },
+      "errorCode": null,
+      "error": null
+    }
+  },
+  {
+    "name": "Neither picture nor sound is refused",
+    "kind": "playbackV2",
+    "input": "{\"id\":\"clock_fixture\",\"status\":\"ready\",\"expires_at\":1800000060,\"renew_after_seconds\":20,\"delivery\":{\"kind\":\"gateway\",\"url\":\"https://gateway.example/media/viewer/token/index.m3u8\",\"format\":\"hls\",\"mode\":\"remux\",\"video_mode\":\"none\",\"audio_mode\":\"none\",\"position\":0.0,\"timeline_offset_seconds\":48.6,\"duration\":600.0,\"live\":false,\"audio_tracks\":[],\"subtitle_tracks\":[],\"selected_audio\":null,\"selected_subtitle\":null,\"subtitles_supported\":false}}",
+    "error": "Invalid server response or input"
   }
 ]
