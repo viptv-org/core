@@ -18,6 +18,7 @@ impl SecretStore for Secrets {
 }
 struct Fixture {
     engine: LocalEngine,
+    secrets: Arc<Secrets>,
     dir: std::path::PathBuf,
     providers: Vec<String>,
 }
@@ -28,9 +29,10 @@ impl Drop for Fixture {
 }
 fn fixture() -> Fixture {
     let dir = std::env::temp_dir().join(format!("viptv-native-origin-{}", uuid::Uuid::new_v4()));
+    let secrets = Arc::new(Secrets::default());
     let engine = LocalEngine::without_default_addons(
         dir.join("local.sqlite").to_string_lossy().into(),
-        Arc::new(Secrets::default()),
+        secrets.clone(),
     )
     .unwrap();
     let mut providers = vec![];
@@ -40,6 +42,7 @@ fn fixture() -> Fixture {
     }
     Fixture {
         engine,
+        secrets,
         dir,
         providers,
     }
@@ -884,7 +887,7 @@ fn a_half_watched_series_keeps_its_card_after_a_restart() {
         let restarted = || {
             LocalEngine::without_default_addons(
                 f.dir.join("local.sqlite").to_string_lossy().into(),
-                Arc::new(Secrets::default()),
+                f.secrets.clone(),
             )
             .unwrap()
         };
