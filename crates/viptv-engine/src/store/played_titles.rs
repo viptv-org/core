@@ -1,35 +1,81 @@
 use super::scoped_library::{Key, Saved, parent_lookup, raw_key, verified_parent};
 use super::*;
-use crate::{playback::PlaybackRecord, presentation::Card};
+use crate::{identity::MediaIdentity, playback::PlaybackRecord, presentation::Card};
 use std::collections::{BTreeMap, HashMap};
 
 pub struct PlayedTitle {
     pub plays: Vec<PlaybackRecord>,
     pub removed_at_millis: Option<u64>,
+    marked_at_millis: Option<u64>,
+}
+
+impl PlayedTitle {
+    pub fn stays_removed_since(&self) -> Option<u64> {
+        let last_play = self.plays.iter().map(|play| play.updated_at_millis).max();
+        self.removed_at_millis.filter(|_| last_play <= self.removed_at_millis.max(self.marked_at_millis))
+    }
 }
 
 type Strand = Option<(String, bool)>;
 
+fn strand(identity: &MediaIdentity) -> Strand {
+    identity.episode.as_ref().map(|at| (at.order.clone(), at.season_number() == 0))
+}
+
 pub(super) fn init(db: &Connection) -> Result<(), Error> {
     db.execute_batch("CREATE TABLE IF NOT EXISTS engine_removed_plays(connection TEXT NOT NULL,account TEXT NOT NULL,profile TEXT NOT NULL,identity_scope TEXT NOT NULL,kind TEXT NOT NULL,identity_id TEXT NOT NULL,removed_at_millis INTEGER NOT NULL,PRIMARY KEY(connection,account,profile,identity_scope,kind,identity_id),FOREIGN KEY(connection,account,profile) REFERENCES engine_profiles(connection,account,profile) ON DELETE CASCADE)")
-        .map_err(|_| Error::Storage)
+        .map_err(|_| Error::Storage)?;
+    let marks: bool = db
+        .query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('engine_removed_plays') WHERE name='marked_at_millis')", [], |row| row.get(0))
+        .map_err(|_| Error::Storage)?;
+    if !marks {
+        db.execute_batch("ALTER TABLE engine_removed_plays ADD COLUMN marked_at_millis INTEGER").map_err(|_| Error::Storage)?;
+    }
+    Ok(())
+}
+
+pub(super) fn keep_removed(
+    tx: &Connection,
+    scope: &Scope,
+    key: &Key,
+    removed_at_millis: u64,
+    marked_at_millis: u64,
+) -> Result<(), Error> {
+    tx.execute(
+        "INSERT OR REPLACE INTO engine_removed_plays(connection,account,profile,identity_scope,kind,identity_id,removed_at_millis,marked_at_millis) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![scope.connection_id, scope.account_id, scope.profile_id, key.0, key.1, key.2, removed_at_millis, marked_at_millis],
+    )
+    .map(|_| ())
+    .map_err(|_| Error::Storage)
 }
 
 impl Store {
     pub fn played_titles(&self, scope: &Scope) -> Result<Vec<PlayedTitle>, Error> {
+        self.strands(scope, self.plays_by_title(scope)?)
+    }
+
+    pub fn played_title(&self, scope: &Scope, card: &Card) -> Result<Vec<PlayedTitle>, Error> {
+        let key = raw_key(card)?;
+        let plays = self.plays_of(scope, card)?.into_iter().map(|saved| (key.clone(), saved)).collect();
+        let mut titles = self.strands(scope, plays)?;
+        let own = strand(&card.identity);
+        if titles.iter().any(|title| strand(&title.plays[0].identity) == own) {
+            titles.retain(|title| strand(&title.plays[0].identity) == own);
+        }
+        Ok(titles)
+    }
+
+    fn strands(&self, scope: &Scope, plays: Vec<(Key, Saved<PlaybackRecord>)>) -> Result<Vec<PlayedTitle>, Error> {
         let removed = self.removed_plays(scope)?;
         let mut titles: BTreeMap<(Key, Strand), PlayedTitle> = BTreeMap::new();
-        for (title, saved) in self.plays_by_title(scope)? {
-            let strand = saved
-                .value
-                .identity
-                .episode
-                .as_ref()
-                .map(|at| (at.order.clone(), at.season_number() == 0));
+        for (title, saved) in plays {
             let title = titles
-                .entry((title, strand))
-                .or_insert_with(|| PlayedTitle { plays: vec![], removed_at_millis: None });
-            title.removed_at_millis = title.removed_at_millis.max(removed.get(&saved.key).copied());
+                .entry((title, strand(&saved.value.identity)))
+                .or_insert_with(|| PlayedTitle { plays: vec![], removed_at_millis: None, marked_at_millis: None });
+            if let Some(&(removed_at, marked_at)) = removed.get(&saved.key) {
+                title.removed_at_millis = title.removed_at_millis.max(Some(removed_at));
+                title.marked_at_millis = title.marked_at_millis.max(marked_at);
+            }
             title.plays.push(saved.value);
         }
         Ok(titles.into_values().collect())
@@ -99,14 +145,14 @@ impl Store {
         Ok(plays.into_iter().filter(|(title, _)| titles.contains(title)).map(|(_, saved)| saved).collect())
     }
 
-    fn removed_plays(&self, scope: &Scope) -> Result<HashMap<Key, u64>, Error> {
+    fn removed_plays(&self, scope: &Scope) -> Result<HashMap<Key, (u64, Option<u64>)>, Error> {
         let mut query = self
             .db
-            .prepare_cached("SELECT identity_scope,kind,identity_id,removed_at_millis FROM engine_removed_plays WHERE connection=?1 AND account=?2 AND profile=?3")
+            .prepare_cached("SELECT identity_scope,kind,identity_id,removed_at_millis,marked_at_millis FROM engine_removed_plays WHERE connection=?1 AND account=?2 AND profile=?3")
             .map_err(|_| Error::Storage)?;
         let rows = query
             .query_map(params![scope.connection_id, scope.account_id, scope.profile_id], |row| {
-                Ok((Key(row.get(0)?, row.get(1)?, row.get(2)?), row.get(3)?))
+                Ok((Key(row.get(0)?, row.get(1)?, row.get(2)?), (row.get(3)?, row.get(4)?)))
             })
             .map_err(|_| Error::Storage)?;
         rows.collect::<Result<_, _>>().map_err(|_| Error::Storage)

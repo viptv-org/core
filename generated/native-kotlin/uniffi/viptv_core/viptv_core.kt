@@ -1089,6 +1089,8 @@ fun uniffi_viptv_core_checksum_method_localengine_configure_source_integration(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_continue_watching(
 ): Short
+fun uniffi_viptv_core_checksum_method_localengine_correct_progress(
+): Short
 fun uniffi_viptv_core_checksum_method_localengine_create_profile(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_delete_profile(
@@ -1404,6 +1406,8 @@ fun uniffi_viptv_core_fn_method_localengine_clear_history(`ptr`: Pointer,`profil
 fun uniffi_viptv_core_fn_method_localengine_configure_source_integration(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`pluginId`: RustBuffer.ByValue,`configurationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun uniffi_viptv_core_fn_method_localengine_continue_watching(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_viptv_core_fn_method_localengine_correct_progress(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`cardJson`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,`positionMillis`: Long,`durationMillis`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun uniffi_viptv_core_fn_method_localengine_create_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`avatarStyle`: RustBuffer.ByValue,`avatarChoice`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
@@ -1865,6 +1869,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_continue_watching() != 31757.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_viptv_core_checksum_method_localengine_correct_progress() != 0.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_create_profile() != 19677.toShort()) {
@@ -2997,6 +3004,8 @@ public interface LocalEngineInterface {
 
     fun `continueWatching`(`profile`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): kotlin.String
 
+    fun `correctProgress`(`profile`: kotlin.String, `cardJson`: kotlin.String, `action`: kotlin.String, `positionMillis`: kotlin.ULong, `durationMillis`: kotlin.ULong): kotlin.String
+
     fun `createProfile`(`id`: kotlin.String, `name`: kotlin.String, `avatarStyle`: kotlin.String?, `avatarChoice`: kotlin.UShort?): kotlin.String
 
     fun `deleteProfile`(`id`: kotlin.String, `pin`: kotlin.String)
@@ -3361,6 +3370,19 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_continue_watching(
         it, FfiConverterString.lower(`profile`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+
+
+
+    @Throws(CoreException::class)override fun `correctProgress`(`profile`: kotlin.String, `cardJson`: kotlin.String, `action`: kotlin.String, `positionMillis`: kotlin.ULong, `durationMillis`: kotlin.ULong): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_correct_progress(
+        it, FfiConverterString.lower(`profile`),FfiConverterString.lower(`cardJson`),FfiConverterString.lower(`action`),FfiConverterULong.lower(`positionMillis`),FfiConverterULong.lower(`durationMillis`),_status)
 }
     }
     )

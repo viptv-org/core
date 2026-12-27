@@ -374,3 +374,6 @@ fn the_list_pages_through_every_title_and_the_home_row_has_its_newest_twelve() {
     assert_eq!(list(&f.engine), newest_first);
     assert_eq!(shelf(&f.engine), newest_first[..12], "the next title moves up");
 }
+
+#[path = "correction_tests.rs"]
+mod corrections;
