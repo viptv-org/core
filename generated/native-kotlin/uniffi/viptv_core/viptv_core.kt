@@ -1030,6 +1030,10 @@ internal open class UniffiVTableCallbackInterfaceSecretStore(
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is
 // rather `InterfaceTooLargeException`, caused by too many methods
@@ -1185,11 +1189,15 @@ fun uniffi_viptv_core_checksum_method_localengine_remove_favorite(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_remove_favorite_for_origin(
 ): Short
+fun uniffi_viptv_core_checksum_method_localengine_remove_from_continue_watching(
+): Short
 fun uniffi_viptv_core_checksum_method_localengine_remove_source_integration(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_rename_profile(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_reorder_addons(
+): Short
+fun uniffi_viptv_core_checksum_method_localengine_return_to_continue_watching(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_save_favorite(
 ): Short
@@ -1497,11 +1505,15 @@ fun uniffi_viptv_core_fn_method_localengine_remove_favorite(`ptr`: Pointer,`prof
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_remove_favorite_for_origin(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`cardJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
+fun uniffi_viptv_core_fn_method_localengine_remove_from_continue_watching(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`cardJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Unit
 fun uniffi_viptv_core_fn_method_localengine_remove_source_integration(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`connectionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_rename_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_reorder_addons(`ptr`: Pointer,`addonIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+fun uniffi_viptv_core_fn_method_localengine_return_to_continue_watching(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`cardJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_save_favorite(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`cardJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
@@ -2005,6 +2017,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_viptv_core_checksum_method_localengine_remove_favorite_for_origin() != 22854.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_viptv_core_checksum_method_localengine_remove_from_continue_watching() != 15704.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_viptv_core_checksum_method_localengine_remove_source_integration() != 25770.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2012,6 +2027,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_reorder_addons() != 47391.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_viptv_core_checksum_method_localengine_return_to_continue_watching() != 10870.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_save_favorite() != 1873.toShort()) {
@@ -3104,11 +3122,15 @@ public interface LocalEngineInterface {
 
     fun `removeFavoriteForOrigin`(`profile`: kotlin.String, `revision`: kotlin.ULong, `cardJson`: kotlin.String)
 
+    fun `removeFromContinueWatching`(`profile`: kotlin.String, `cardJson`: kotlin.String)
+
     fun `removeSourceIntegration`(`profile`: kotlin.String, `revision`: kotlin.ULong, `connectionId`: kotlin.String)
 
     fun `renameProfile`(`id`: kotlin.String, `name`: kotlin.String, `pin`: kotlin.String)
 
     fun `reorderAddons`(`addonIds`: List<kotlin.String>)
+
+    fun `returnToContinueWatching`(`profile`: kotlin.String, `cardJson`: kotlin.String)
 
     fun `saveFavorite`(`profile`: kotlin.String, `revision`: kotlin.ULong, `cardJson`: kotlin.String)
 
@@ -4016,6 +4038,18 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
 
 
 
+    @Throws(CoreException::class)override fun `removeFromContinueWatching`(`profile`: kotlin.String, `cardJson`: kotlin.String)
+        =
+    callWithPointer {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_remove_from_continue_watching(
+        it, FfiConverterString.lower(`profile`),FfiConverterString.lower(`cardJson`),_status)
+}
+    }
+
+
+
+
     @Throws(CoreException::class)override fun `removeSourceIntegration`(`profile`: kotlin.String, `revision`: kotlin.ULong, `connectionId`: kotlin.String)
         =
     callWithPointer {
@@ -4046,6 +4080,18 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_reorder_addons(
         it, FfiConverterSequenceString.lower(`addonIds`),_status)
+}
+    }
+
+
+
+
+    @Throws(CoreException::class)override fun `returnToContinueWatching`(`profile`: kotlin.String, `cardJson`: kotlin.String)
+        =
+    callWithPointer {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_return_to_continue_watching(
+        it, FfiConverterString.lower(`profile`),FfiConverterString.lower(`cardJson`),_status)
 }
     }
 

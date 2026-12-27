@@ -7,7 +7,7 @@ use viptv_engine::{
     },
     playback::PlaybackRecord,
     presentation::{Card, HomeRow, RowState},
-    store::SavedSeries,
+    store::{PlayedTitle, SavedSeries},
 };
 
 const ENTRIES: usize = 12;
@@ -106,21 +106,41 @@ pub(super) fn known_series(store: &Store, scope: &Scope, card: &Card) -> Result<
     }))
 }
 
+fn shown_card(raw: &str) -> Result<Card, CoreError> {
+    if raw.len() > 64 * 1024 {
+        return Err(CoreError::InvalidInput);
+    }
+    serde_json::from_str(raw).map_err(|_| CoreError::InvalidInput)
+}
+
 impl LocalEngine {
     fn continuation(&self, scope: &Scope) -> Result<Vec<ContinuationEntry>, CoreError> {
         let now = now_millis()?;
         let mut placed = Vec::new();
         {
             let store = self.store.lock().map_err(|_| CoreError::Bridge)?;
-            for mut plays in store.played_titles(scope).map_err(|_| CoreError::Bridge)? {
+            for PlayedTitle { mut plays, removed_at_millis } in store.played_titles(scope).map_err(|_| CoreError::Bridge)? {
                 plays.retain(|play| play.can_resume() || play.finished());
                 let Some(mut title) = Placed::new(&plays) else {
                     continue;
                 };
-                if title.entry.status != ContinuationStatus::Resume {
-                    if let Some(series) = known_series(&store, scope, &title.entry.card)? {
-                        title.move_on(series, now);
-                    }
+                let removed_at = removed_at_millis.filter(|removed_at| title.at_millis <= *removed_at);
+                let resumes = title.entry.status == ContinuationStatus::Resume;
+                let series = if resumes && removed_at.is_none() { None } else { known_series(&store, scope, &title.entry.card)? };
+                if let Some(removed_at) = removed_at {
+                    let returned_at = series.as_ref().and_then(|series| {
+                        new_episodes(&title.entry.record.identity, 0, &series.episodes, |_| false, now)?
+                            .released_at_millis
+                            .into_iter()
+                            .find(|released_at| *released_at > removed_at)
+                    });
+                    let Some(returned_at) = returned_at else {
+                        continue;
+                    };
+                    title.at_millis = returned_at;
+                }
+                if let Some(series) = series.filter(|_| !resumes) {
+                    title.move_on(series, now);
                 }
                 placed.push(title);
             }
@@ -171,5 +191,18 @@ impl LocalEngine {
             complete: true,
         };
         serde_json::to_string(&page).map_err(|_| CoreError::Bridge)
+    }
+
+    pub fn remove_from_continue_watching(&self, profile: String, card_json: String) -> Result<(), CoreError> {
+        let card = shown_card(&card_json)?;
+        let now = now_millis()?;
+        let mut store = self.store.lock().map_err(|_| CoreError::Bridge)?;
+        store.remove_played_title(&local_scope(&profile), &card, now).map_err(|_| CoreError::InvalidInput)
+    }
+
+    pub fn return_to_continue_watching(&self, profile: String, card_json: String) -> Result<(), CoreError> {
+        let card = shown_card(&card_json)?;
+        let mut store = self.store.lock().map_err(|_| CoreError::Bridge)?;
+        store.restore_played_title(&local_scope(&profile), &card).map_err(|_| CoreError::InvalidInput)
     }
 }

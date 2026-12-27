@@ -4,6 +4,7 @@ const LENGTH: u64 = 100_000;
 const HALF: u64 = 50_000;
 const FINISHED: u64 = 95_000;
 const AFTER_ITS_RELEASE: u64 = 1_600_000_000_000;
+const LONG_AFTER: u64 = 4_000_000_000_000;
 
 fn restarted(f: &Fixture) -> LocalEngine {
     LocalEngine::without_default_addons(f.dir.join("local.sqlite").to_string_lossy().into(), f.secrets.clone()).unwrap()
@@ -240,4 +241,99 @@ fn a_finished_film_leaves_the_row() {
     assert_eq!(row(&f.engine).len(), 1);
     play(&f.engine, &film, FINISHED);
     assert!(row(&f.engine).is_empty());
+}
+
+fn remove(engine: &LocalEngine, card: &Card) {
+    engine.remove_from_continue_watching("default".into(), serde_json::to_string(card).unwrap()).unwrap()
+}
+
+fn removed_at(engine: &LocalEngine, card: &Card, at: u64) {
+    let current = scope(engine);
+    engine.store.lock().unwrap().remove_played_title(&current, card, at).unwrap()
+}
+
+fn assert_away(engine: &LocalEngine, context: &str) {
+    assert!(row(engine).is_empty(), "{context}");
+    let page: Value = serde_json::from_str(&engine.continue_watching("default".into()).unwrap()).unwrap();
+    assert_eq!(page["entries"], json!([]), "{context}");
+}
+
+#[test]
+fn a_removed_title_stays_away_until_it_is_played_again() {
+    let released = "2020-01-06T00:00:00.000Z";
+    for (title, dates, position) in [
+        ("a half-watched film", vec![], HALF),
+        ("a half-watched episode", vec![released, "2020-01-13T00:00:00.000Z"], HALF),
+        ("a series with a next episode", vec![released, "2020-01-13T00:00:00.000Z"], FINISHED),
+        ("a series watched to its end", vec![released], FINISHED),
+    ] {
+        let f = fixture();
+        let played = if dates.is_empty() {
+            detail(&f.engine, &hint(&f.engine, &f.providers[0], "movie", "film"), None)
+        } else {
+            opened_episodes(&f.engine, &f.providers[0], "private-show", episodes("private-show", &dates)).episodes.remove(0)
+        };
+        play(&f.engine, &played, position);
+        let shown = only(&f.engine, title);
+        remove(&f.engine, &shown);
+        assert_away(&f.engine, title);
+
+        let engine = restarted(&f);
+        assert_away(&engine, &format!("{title}, after a restart"));
+        let history: Value = serde_json::from_str(&engine.history("default".into()).unwrap()).unwrap();
+        assert_eq!(history.as_array().unwrap().len(), 1, "{title} stays in the history");
+
+        played_at(&engine, &played, position, LONG_AFTER);
+        assert_eq!(only(&engine, title).identity.id, shown.identity.id, "{title}, played again");
+    }
+}
+
+#[test]
+fn a_removed_series_returns_with_an_episode_that_came_out_after_the_removal() {
+    const BEFORE_THE_THIRD: u64 = 1_600_000_000_000;
+    const AFTER_THE_THIRD: u64 = 1_700_000_000_000;
+    let released = ["2020-01-06T00:00:00.000Z", "2020-01-13T00:00:00.000Z", "2020-12-07T00:00:00.000Z", "2100-01-04T00:00:00.000Z"];
+    for (position, place) in [(HALF, "private-show:1:1"), (FINISHED, "private-show:1:2")] {
+        let f = fixture();
+        let details = opened_episodes(&f.engine, &f.providers[0], "private-show", episodes("private-show", &released));
+        played_at(&f.engine, &details.episodes[0], position, 10);
+        let film = detail(&f.engine, &hint(&f.engine, &f.providers[0], "movie", "film"), None);
+        played_at(&f.engine, &film, HALF, BEFORE_THE_THIRD + 1);
+
+        removed_at(&f.engine, &details.episodes[0], BEFORE_THE_THIRD);
+        let shown = row(&f.engine).into_iter().map(|card| card.identity.id).collect::<Vec<_>>();
+        assert_eq!(shown, [place, "film"], "it stands at the time of the release");
+        removed_at(&f.engine, &details.episodes[0], AFTER_THE_THIRD);
+        assert_eq!(only(&f.engine, "removed again").identity.id, "film");
+    }
+}
+
+#[test]
+fn an_undone_removal_brings_the_same_card_back() {
+    let f = fixture();
+    let videos = episodes("private-show", &["2020-01-06T00:00:00.000Z", "2020-01-13T00:00:00.000Z"]);
+    let details = opened_episodes(&f.engine, &f.providers[0], "private-show", videos);
+    play(&f.engine, &details.episodes[0], FINISHED);
+    let shown = only(&f.engine, "before");
+    remove(&f.engine, &shown);
+    f.engine.return_to_continue_watching("default".into(), serde_json::to_string(&shown).unwrap()).unwrap();
+    let back = only(&f.engine, "after");
+    assert_eq!(serde_json::to_value(back).unwrap(), serde_json::to_value(shown).unwrap());
+}
+
+#[test]
+fn a_removal_leaves_the_same_id_of_another_addon_alone() {
+    let f = fixture();
+    let shown = |provider: &str| {
+        let videos = episodes("private-show", &["2020-01-06T00:00:00.000Z"]);
+        opened_episodes(&f.engine, provider, "private-show", videos).episodes.remove(0)
+    };
+    let (first, second) = (shown(&f.providers[0]), shown(&f.providers[1]));
+    play(&f.engine, &first, FINISHED);
+    play(&f.engine, &second, FINISHED);
+    assert_eq!(row(&f.engine).len(), 2);
+    remove(&f.engine, &first);
+    assert_eq!(only(&f.engine, "the other one").metadata_origin, second.metadata_origin);
+    let stranger = hint(&f.engine, &f.providers[0], "series", "never-played");
+    assert!(f.engine.remove_from_continue_watching("default".into(), serde_json::to_string(&stranger).unwrap()).is_err());
 }
