@@ -7,7 +7,7 @@ use viptv_engine::{
     },
     playback::PlaybackRecord,
     presentation::{Card, HomeRow, RowState},
-    store::{PlayedTitle, SavedSeries},
+    store::SavedSeries,
 };
 
 const ROW_TITLES: u32 = 12;
@@ -23,11 +23,15 @@ struct Placed {
 impl Placed {
     fn new(plays: &[PlaybackRecord]) -> Option<Self> {
         let record = reached(plays)?;
-        let resumes = record.can_resume();
+        let unwatched = record.position_millis == 0 && record.completed_at_millis.is_none();
+        let resumes = record.can_resume() || (unwatched && record.identity.episode.is_some());
         if !resumes && record.identity.episode.is_none() {
             return None;
         }
         let mut card = record.card();
+        if unwatched {
+            card.progress = Some(0.0);
+        }
         card.badges.retain(|badge| badge != WATCHED && !is_new_episodes_badge(badge));
         if let Some(series) = record.series_title() {
             card.title = series.to_owned();
@@ -76,6 +80,30 @@ impl Placed {
     }
 }
 
+fn returned_at(title: &Placed, series: Option<&SavedSeries>, removed_at: u64, now_millis: u64) -> Option<u64> {
+    new_episodes(&title.entry.record.identity, 0, &series?.episodes, |_| false, now_millis)?
+        .released_at_millis
+        .into_iter()
+        .find(|released_at| *released_at > removed_at)
+}
+
+pub(super) fn stays_removed_since(store: &Store, scope: &Scope, card: &Card, now_millis: u64) -> Result<Option<u64>, CoreError> {
+    let mut since = None;
+    for title in store.played_title(scope, card).map_err(|_| CoreError::Bridge)? {
+        let Some(removed_at) = title.stays_removed_since() else {
+            return Ok(None);
+        };
+        if let Some(placed) = Placed::new(&title.plays) {
+            let series = known_series(store, scope, &placed.entry.card)?;
+            if returned_at(&placed, series.as_ref(), removed_at, now_millis).is_some() {
+                return Ok(None);
+            }
+        }
+        since = since.max(Some(removed_at));
+    }
+    Ok(since)
+}
+
 fn reached(plays: &[PlaybackRecord]) -> Option<&PlaybackRecord> {
     let newest = plays.iter().max_by_key(|play| play.updated_at_millis)?;
     if newest.can_resume() {
@@ -120,22 +148,15 @@ impl LocalEngine {
         let mut placed = Vec::new();
         {
             let store = self.store.lock().map_err(|_| CoreError::Bridge)?;
-            for PlayedTitle { mut plays, removed_at_millis } in store.played_titles(scope).map_err(|_| CoreError::Bridge)? {
-                plays.retain(|play| play.can_resume() || play.finished());
-                let Some(mut title) = Placed::new(&plays) else {
+            for played in store.played_titles(scope).map_err(|_| CoreError::Bridge)? {
+                let Some(mut title) = Placed::new(&played.plays) else {
                     continue;
                 };
-                let removed_at = removed_at_millis.filter(|removed_at| title.at_millis <= *removed_at);
+                let removed_at = played.stays_removed_since();
                 let resumes = title.entry.status == ContinuationStatus::Resume;
                 let series = if resumes && removed_at.is_none() { None } else { known_series(&store, scope, &title.entry.card)? };
                 if let Some(removed_at) = removed_at {
-                    let returned_at = series.as_ref().and_then(|series| {
-                        new_episodes(&title.entry.record.identity, 0, &series.episodes, |_| false, now)?
-                            .released_at_millis
-                            .into_iter()
-                            .find(|released_at| *released_at > removed_at)
-                    });
-                    let Some(returned_at) = returned_at else {
+                    let Some(returned_at) = returned_at(&title, series.as_ref(), removed_at, now) else {
                         continue;
                     };
                     title.at_millis = returned_at;

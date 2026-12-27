@@ -58,16 +58,18 @@ impl Store {
         duration_millis: u64,
         now_millis: u64,
     ) -> Result<(), Error> {
+        self.save_place(scope, card, series_title, Save::Played { position_millis, duration_millis }, now_millis)
+    }
+    pub fn save_place(
+        &mut self,
+        scope: &Scope,
+        card: &Card,
+        series_title: Option<&str>,
+        save: Save,
+        now_millis: u64,
+    ) -> Result<(), Error> {
         if card.metadata_origin.is_some() {
-            return self.record_scoped_playback(
-                scope,
-                card,
-                position_millis,
-                duration_millis,
-                now_millis,
-                false,
-                series_title,
-            );
+            return self.save_scoped_place(scope, card, save, now_millis, false, series_title);
         }
         let profile = self.profile(scope)?.ok_or(Error::Forbidden)?;
         if profile.scope.revision != scope.revision {
@@ -78,32 +80,19 @@ impl Store {
             || card.identity.id.len() > 512
             || card.title.chars().count() > 512
             || card.provider_id.len() > 128
-            || duration_millis > 7 * 24 * 3600 * 1000
-            || position_millis > 7 * 24 * 3600 * 1000
-            || (duration_millis > 0
-                && position_millis > duration_millis.saturating_add(crate::playback::PAST_LENGTH_MILLIS))
+            || !save.is_valid()
             || now_millis == 0
         {
             return Err(Error::InvalidQuery);
         }
-        if position_millis == 0 {
+        if save.is_before_the_start() {
             return Ok(());
         }
         let old = self.playback(scope, &card.identity.kind, &card.identity.id)?;
-        if old
-            .as_ref()
-            .is_some_and(|old| old.stays_finished(position_millis, duration_millis, now_millis))
-        {
+        let stored_at = old.as_ref().map(|old| old.updated_at_millis);
+        let Some(place) = self.place(scope, save, old.as_ref(), stored_at, now_millis)? else {
             return Ok(());
-        }
-        let duration_millis = crate::playback::kept_length(
-            position_millis,
-            duration_millis,
-            old.as_ref().map_or(0, |old| old.duration_millis),
-        );
-        let updated_at_millis =
-            monotonic_timestamp(old.as_ref().map(|old| old.updated_at_millis), now_millis);
-        let completed = crate::playback::reached_completion(position_millis, duration_millis);
+        };
         let mut presentation = card.clone();
         presentation.poster = public_art(card.poster.as_deref());
         presentation.landscape = public_art(card.landscape.as_deref());
@@ -112,19 +101,9 @@ impl Store {
         presentation.added_at_millis = None;
         let (title, episode_title) = crate::playback::saved_titles(card, series_title, old.as_ref());
         presentation.title = episode_title;
-        let times_watched = match &old {
-            None => Some(u64::from(completed)),
-            Some(old) => old.times_watched.map(|count| {
-                if completed && !crate::playback::reached_completion(old.position_millis, old.duration_millis) {
-                    count.saturating_add(1)
-                } else {
-                    count
-                }
-            }),
-        };
         let record = PlaybackRecord {
             metadata_origin: None,
-            times_watched,
+            times_watched: place.times_watched,
             presentation: Some(presentation),
             identity: card.identity.clone(),
             parent_identity: card.parent_identity.clone(),
@@ -132,17 +111,18 @@ impl Store {
             title,
             poster: public_art(card.poster.as_deref()),
             landscape: public_art(card.landscape.as_deref()),
-            position_millis,
-            duration_millis,
-            updated_at_millis,
-            completed_at_millis: if completed {
-                Some(updated_at_millis)
-            } else {
-                old.and_then(|r| r.completed_at_millis)
-            },
+            position_millis: place.position_millis,
+            duration_millis: place.duration_millis,
+            updated_at_millis: place.updated_at_millis,
+            completed_at_millis: place.completed_at_millis,
         };
-        self.db.execute("INSERT INTO engine_playback VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(connection,account,profile,kind,id) DO UPDATE SET updated_at_millis=excluded.updated_at_millis,value=excluded.value",params![scope.connection_id,scope.account_id,scope.profile_id,record.identity.kind,record.identity.id,record.updated_at_millis,serde_json::to_string(&record).map_err(|_|Error::Storage)?]).map_err(|_|Error::Storage)?;
-        Ok(())
+        let key = super::scoped_library::raw_key(&record.card())?;
+        let tx = self.db.transaction().map_err(|_| Error::Storage)?;
+        tx.execute("INSERT INTO engine_playback VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(connection,account,profile,kind,id) DO UPDATE SET updated_at_millis=excluded.updated_at_millis,value=excluded.value",params![scope.connection_id,scope.account_id,scope.profile_id,record.identity.kind,record.identity.id,record.updated_at_millis,serde_json::to_string(&record).map_err(|_|Error::Storage)?]).map_err(|_|Error::Storage)?;
+        if let Some(removed_at) = save.stays_removed_since() {
+            super::played_titles::keep_removed(&tx, scope, &key, removed_at, place.updated_at_millis)?;
+        }
+        tx.commit().map_err(|_| Error::Storage)
     }
     pub fn playback(
         &self,

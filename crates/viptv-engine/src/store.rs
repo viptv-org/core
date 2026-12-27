@@ -12,11 +12,13 @@ mod metadata_origins;
 mod scoped_library;
 mod live_favorites;
 mod library_stats;
+mod place;
 mod playback;
 mod played_titles;
 mod profiles;
 mod series;
 mod preferences;
+pub use place::{Correction, Save};
 pub use played_titles::PlayedTitle;
 pub use series::SavedSeries;
 
