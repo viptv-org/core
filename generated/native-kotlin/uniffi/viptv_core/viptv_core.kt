@@ -1871,7 +1871,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_viptv_core_checksum_method_localengine_continue_watching() != 31757.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_viptv_core_checksum_method_localengine_correct_progress() != 0.toShort()) {
+    if (lib.uniffi_viptv_core_checksum_method_localengine_correct_progress() != 65218.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_create_profile() != 19677.toShort()) {
