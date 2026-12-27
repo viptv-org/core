@@ -1,53 +1,12 @@
 use super::*;
 use std::time::{SystemTime, UNIX_EPOCH};
-use viptv_engine::{
-    continuation::{ContinuationStatus, name_card},
-    playback::HistoryEntry,
-    presentation::{Card, HomeRow, RowState},
-    profile::Scope,
-};
+use viptv_engine::{playback::HistoryEntry, presentation::Card, profile::Scope};
 
-impl LocalEngine {
-    pub(super) fn continue_row(&self, scope: &Scope) -> Result<Option<HomeRow>, CoreError> {
-        let records = self
-            .store
-            .lock()
-            .map_err(|_| CoreError::Bridge)?
-            .history(scope, 100)
-            .map_err(|_| CoreError::Bridge)?;
-        let records = records
-            .into_iter()
-            .filter(|r| r.can_resume())
-            .take(12)
-            .collect::<Vec<_>>();
-        let mut cards = records
-            .iter()
-            .map(|record| {
-                let mut card = record.card();
-                if let Some(series) = record.series_title() {
-                    card.title = series.to_owned();
-                }
-                card
-            })
-            .collect::<Vec<_>>();
-        self.merge_cached_presentation(scope, &mut cards)?;
-        for (record, card) in records.iter().zip(&mut cards) {
-            name_card(card, &ContinuationStatus::Resume, None, record.episode_title());
-        }
-        if cards.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(HomeRow {
-            browse: Some(viptv_engine::home_browse::HomeBrowseAction::continuation()),
-            id: "continue".into(),
-            title: "Continue Watching".into(),
-            provider_id: "library".into(),
-            state: RowState::Ready,
-            cards,
-            next_cursor: None,
-            message: None,
-        }))
-    }
+pub(super) fn now_millis() -> Result<u64, CoreError> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| CoreError::Bridge)?
+        .as_millis() as u64)
 }
 
 #[uniffi::export]
@@ -75,10 +34,7 @@ impl LocalEngine {
             profile_id: profile,
             revision,
         };
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| CoreError::Bridge)?
-            .as_millis() as u64;
+        let now = now_millis()?;
         let mut store = self.store.lock().map_err(|_| CoreError::Bridge)?;
         if !store
             .profile(&scope)
@@ -121,8 +77,18 @@ impl LocalEngine {
                 }
             }
         }
+        let mut series_title = None;
+        if let Some(series) = continuation::known_series(&store, &scope, &card)? {
+            if let Some(episode) = series.episodes.iter().find(|episode| {
+                episode.card.identity.id == card.identity.id
+                    && episode.card.identity.episode == card.identity.episode
+            }) {
+                card.title = episode.card.title.clone();
+                series_title = Some(series.item.title);
+            }
+        }
         store
-            .record_playback(&scope, &card, position_millis, duration_millis, now)
+            .record_playback_named(&scope, &card, series_title.as_deref(), position_millis, duration_millis, now)
             .map_err(|_| CoreError::Bridge)
     }
 

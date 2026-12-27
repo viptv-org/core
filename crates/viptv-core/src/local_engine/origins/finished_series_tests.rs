@@ -63,6 +63,17 @@ fn assert_watched(card: &Card, id: &str, context: &str) {
     assert_eq!(card.badges, ["Watched"], "{context}");
 }
 
+fn enriched(engine: &LocalEngine, id: &str, videos: Value) -> Vec<Card> {
+    let home = engine.home("default".into()).unwrap();
+    let plan: Value = serde_json::from_str(&engine.plan_home_enrichment("default".into(), home).unwrap()).unwrap();
+    let answer = json!([{"operation":plan["requests"][0]["operation"],"body":series_body(id, videos)}]);
+    let home: viptv_engine::presentation::HomeSnapshot = serde_json::from_str(
+        &engine.project_home_enrichment(plan["operation"].as_str().unwrap().into(), answer.to_string()).unwrap(),
+    )
+    .unwrap();
+    home.rows.into_iter().find(|row| row.id == "continue").unwrap().cards
+}
+
 #[test]
 fn a_finished_episode_hands_its_place_to_the_next_one() {
     for id in ["private-show", "tt0000042"] {
@@ -121,15 +132,7 @@ fn an_episode_finished_before_its_series_was_known_moves_on_with_the_details() {
     played_at(&f.engine, &episode, FINISHED, 10);
     assert_eq!(only(&f.engine, "before").badges, ["Watched"]);
 
-    let home = f.engine.home("default".into()).unwrap();
-    let plan: Value = serde_json::from_str(&f.engine.plan_home_enrichment("default".into(), home).unwrap()).unwrap();
-    let request = &plan["requests"][0];
-    let answer = json!([{"operation":request["operation"],"body":series_body("private-show", videos)}]);
-    let enriched: viptv_engine::presentation::HomeSnapshot = serde_json::from_str(
-        &f.engine.project_home_enrichment(plan["operation"].as_str().unwrap().into(), answer.to_string()).unwrap(),
-    )
-    .unwrap();
-    let cards = &enriched.rows.iter().find(|row| row.id == "continue").unwrap().cards;
+    let cards = enriched(&f.engine, "private-show", videos);
     assert_eq!(cards.len(), 1);
     assert_offers(&cards[0], "private-show:1:2", "S1 E2 · The Long Way Round", "with the details");
 }
@@ -164,6 +167,51 @@ fn an_addon_that_is_gone_no_longer_says_what_comes_next() {
     assert_watched(&only(&f.engine, "disabled"), "private-show:1:1", "disabled");
     f.engine.set_addon_enabled("default".into(), f.providers[0].clone(), true).unwrap();
     assert_offers(&only(&f.engine, "enabled again"), "private-show:1:2", "S1 E2 · The Long Way Round", "enabled again");
+}
+
+#[test]
+fn a_next_episode_the_addon_no_longer_lists_is_given_up() {
+    let f = fixture();
+    let released = ["2020-01-06T00:00:00.000Z", "2020-01-13T00:00:00.000Z"];
+    let details = opened_episodes(&f.engine, &f.providers[0], "private-show", episodes("private-show", &released));
+    play(&f.engine, &details.episodes[0], FINISHED);
+    let mut videos = episodes("private-show", &released);
+    videos[1]["id"] = json!("private-show:renamed");
+    let engine = restarted(&f);
+    assert_watched(&enriched(&engine, "private-show", videos.clone())[0], "private-show:1:1", "its old name is gone");
+    let moved_on = enriched(&engine, "private-show", videos);
+    assert_offers(&moved_on[0], "private-show:renamed", "S1 E2 · The Long Way Round", "read again");
+}
+
+#[test]
+fn the_list_says_what_each_card_stands_for() {
+    let f = fixture();
+    let show = |id: &str, last: &str| {
+        let videos = episodes(id, &["2020-01-06T00:00:00.000Z", last]);
+        opened_episodes(&f.engine, &f.providers[0], id, videos).episodes.remove(0)
+    };
+    played_at(&f.engine, &show("half", "2020-01-13T00:00:00.000Z"), HALF, 40);
+    played_at(&f.engine, &show("next", "2020-01-13T00:00:00.000Z"), FINISHED, 30);
+    played_at(&f.engine, &show("waiting", "2100-01-13T00:00:00.000Z"), FINISHED, 20);
+    played_at(&f.engine, &show("undated", ""), FINISHED, 10);
+    let page: viptv_engine::continuation::ContinuationPage =
+        serde_json::from_str(&f.engine.continue_watching("default".into()).unwrap()).unwrap();
+    assert!(page.complete);
+    let shown = page
+        .entries
+        .iter()
+        .map(|entry| (entry.card.identity.id.as_str(), format!("{:?}", entry.status)))
+        .collect::<Vec<_>>();
+    let shown = shown.iter().map(|(id, status)| (*id, status.as_str())).collect::<Vec<_>>();
+    assert_eq!(
+        shown,
+        [("next:1:2", "Next"), ("half:1:1", "Resume"), ("waiting:1:1", "Upcoming"), ("undated:1:1", "Unavailable")]
+    );
+    assert_eq!(page.entries[0].previous_identity.as_ref().unwrap().id, "next:1:1");
+    assert_eq!(page.entries[0].card.badges, ["+1"]);
+    let waited_for = page.entries[2].next_episode.as_ref().unwrap();
+    assert_eq!(waited_for.identity.id, "waiting:1:2");
+    assert_eq!(waited_for.released_at_date.as_deref(), Some("2100-01-13"));
 }
 
 #[test]

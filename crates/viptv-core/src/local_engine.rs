@@ -5,6 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 mod addons;
+mod continuation;
 mod detail;
 mod detail_cache;
 mod browse;

@@ -1,0 +1,174 @@
+use super::*;
+use history::now_millis;
+use viptv_engine::{
+    continuation::{
+        ContinuationEntry, ContinuationPage, ContinuationStatus, is_new_episodes_badge, name_card,
+        new_episodes, new_episodes_badge, next_episode, upcoming_episode,
+    },
+    playback::PlaybackRecord,
+    presentation::{Card, HomeRow, RowState},
+    store::SavedSeries,
+};
+
+const ENTRIES: usize = 12;
+const WATCHED: &str = "Watched";
+
+struct Placed {
+    at_millis: u64,
+    entry: ContinuationEntry,
+    episode: Option<String>,
+}
+
+impl Placed {
+    fn new(plays: &[PlaybackRecord]) -> Option<Self> {
+        let record = reached(plays)?;
+        let resumes = record.can_resume();
+        if !resumes && record.identity.episode.is_none() {
+            return None;
+        }
+        let mut card = record.card();
+        card.badges.retain(|badge| badge != WATCHED && !is_new_episodes_badge(badge));
+        if let Some(series) = record.series_title() {
+            card.title = series.to_owned();
+        }
+        if !resumes {
+            card.progress = None;
+            card.subtitle = None;
+        }
+        Some(Self {
+            at_millis: plays.iter().map(|play| play.updated_at_millis).max()?,
+            episode: record.episode_title().map(str::to_owned),
+            entry: ContinuationEntry {
+                card,
+                status: if resumes { ContinuationStatus::Resume } else { ContinuationStatus::Pending },
+                previous_identity: None,
+                next_episode: None,
+                record: record.clone(),
+            },
+        })
+    }
+
+    fn move_on(&mut self, series: SavedSeries, now_millis: u64) {
+        let finished = &self.entry.record;
+        let new = new_episodes(&finished.identity, 0, &series.episodes, |_| false, now_millis);
+        let count = new.as_ref().filter(|new| new.first_released_at_millis > finished.updated_at_millis);
+        let badge = count.map(|new| new_episodes_badge(new.count));
+        let released_at = count.map(|new| new.first_released_at_millis);
+        let following = next_episode(&finished.identity, &series.episodes, now_millis);
+        let Some(mut next) = new.map(|new| new.next).or(following.item) else {
+            self.entry.status = following.status;
+            self.entry.next_episode = upcoming_episode(&finished.identity, &series.episodes, now_millis);
+            if finished.series_title().is_none() {
+                self.entry.card.title = series.item.title;
+            }
+            return;
+        };
+        self.episode = Some(std::mem::replace(&mut next.title, series.item.title));
+        next.poster = next.poster.or(series.item.poster).or(finished.poster.clone());
+        next.landscape = next.landscape.or(series.item.landscape);
+        next.logo = next.logo.or(series.item.logo);
+        next.badges.extend(badge);
+        self.at_millis = self.at_millis.max(released_at.unwrap_or_default());
+        self.entry.previous_identity = Some(finished.identity.clone());
+        self.entry.status = ContinuationStatus::Next;
+        self.entry.card = next;
+    }
+}
+
+fn reached(plays: &[PlaybackRecord]) -> Option<&PlaybackRecord> {
+    let newest = plays.iter().max_by_key(|play| play.updated_at_millis)?;
+    if newest.can_resume() {
+        return Some(newest);
+    }
+    plays.iter().max_by_key(|play| {
+        let at = play.identity.episode.as_ref();
+        (at.map(|at| (at.season_number(), at.episode)), play.updated_at_millis)
+    })
+}
+
+pub(super) fn known_series(store: &Store, scope: &Scope, card: &Card) -> Result<Option<SavedSeries>, CoreError> {
+    let Some(series) = &card.parent_identity else {
+        return Ok(None);
+    };
+    let mut known = store.saved_series(scope, &series.id).map_err(|_| CoreError::Bridge)?;
+    known.sort_by_key(|known| known.item.metadata_origin != card.metadata_origin);
+    let mut expected = card.clone();
+    if origins::shared_lookup(&series.kind, &series.id) {
+        expected.metadata_origin = None;
+    }
+    Ok(known.into_iter().find(|known| {
+        origins::presentation_matches(&expected, &known.item)
+            && known
+                .item
+                .metadata_origin
+                .as_ref()
+                .is_some_and(|origin| store.validate_metadata_origin(scope, origin).is_ok())
+    }))
+}
+
+impl LocalEngine {
+    fn continuation(&self, scope: &Scope) -> Result<Vec<ContinuationEntry>, CoreError> {
+        let now = now_millis()?;
+        let mut placed = Vec::new();
+        {
+            let store = self.store.lock().map_err(|_| CoreError::Bridge)?;
+            for plays in store.played_titles(scope).map_err(|_| CoreError::Bridge)? {
+                let Some(mut title) = Placed::new(&plays) else {
+                    continue;
+                };
+                if title.entry.status != ContinuationStatus::Resume {
+                    if let Some(series) = known_series(&store, scope, &title.entry.card)? {
+                        title.move_on(series, now);
+                    }
+                }
+                placed.push(title);
+            }
+        }
+        placed.sort_by(|a, b| {
+            let id = |title: &Placed| title.entry.card.identity.id.clone();
+            b.at_millis.cmp(&a.at_millis).then_with(|| id(a).cmp(&id(b)))
+        });
+        placed.truncate(ENTRIES);
+        for Placed { entry, episode, .. } in &mut placed {
+            self.merge_cached_presentation(scope, std::slice::from_mut(&mut entry.card))?;
+            name_card(&mut entry.card, &entry.status, None, episode.as_deref());
+            if !matches!(entry.status, ContinuationStatus::Resume | ContinuationStatus::Next) {
+                entry.card.badges.push(WATCHED.into());
+            }
+        }
+        Ok(placed.into_iter().map(|title| title.entry).collect())
+    }
+
+    pub(super) fn continue_row(&self, scope: &Scope) -> Result<Option<HomeRow>, CoreError> {
+        let cards: Vec<_> = self.continuation(scope)?.into_iter().map(|entry| entry.card).collect();
+        if cards.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(HomeRow {
+            browse: Some(viptv_engine::home_browse::HomeBrowseAction::continuation()),
+            id: "continue".into(),
+            title: "Continue Watching".into(),
+            provider_id: "library".into(),
+            state: RowState::Ready,
+            cards,
+            next_cursor: None,
+            message: None,
+        }))
+    }
+}
+
+#[uniffi::export]
+impl LocalEngine {
+    pub fn continue_watching(&self, profile: String) -> Result<String, CoreError> {
+        let profile: ProfileConfiguration =
+            serde_json::from_str(&self.profile(profile)?).map_err(|_| CoreError::Bridge)?;
+        let page = ContinuationPage {
+            revision: self.home_revision(&profile.scope)?,
+            entries: self.continuation(&profile.scope)?,
+            scope: profile.scope,
+            next_cursor: None,
+            complete: true,
+        };
+        serde_json::to_string(&page).map_err(|_| CoreError::Bridge)
+    }
+}
