@@ -317,6 +317,7 @@ impl LocalEngine {
             next.iter().find_map(|(_, offset)| *offset)
                 .map(|offset| offset.to_string())
         };
+        let _ = store.mark_watched(&pending.scope, &mut result.cards);
         serde_json::to_string(&result).map_err(|_| CoreError::Bridge)
     }
     pub fn plan_discover(&self, profile: String, query_json: String) -> Result<String, CoreError> {

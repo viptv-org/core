@@ -194,6 +194,7 @@ pub(super) fn stremio_card_allowed(card: &viptv_engine::presentation::Card) -> b
             .is_none_or(|identity| !identity.id.starts_with("simkl:"))
 }
 pub(super) fn strip_reserved_claims(card: &mut viptv_engine::presentation::Card) {
+    viptv_engine::store::strip_watched(card);
     card.identity.ids.retain(|id| id.namespace != "simkl");
     if let Some(parent) = card.parent_identity.as_mut() {
         parent.ids.retain(|id| id.namespace != "simkl");
