@@ -624,6 +624,38 @@ fn a_place_without_a_length_is_offered_in_continue_watching_and_handed_to_the_pl
 }
 
 #[test]
+fn a_history_entry_says_whether_its_title_can_be_resumed() {
+    let f = fixture();
+    let card = detail(
+        &f.engine,
+        &hint(&f.engine, &f.providers[0], "movie", "history"),
+        None,
+    );
+    for (position, duration, watched, resumes) in [
+        (300_000, 0, false, true),
+        (600_000, 2_400_000, false, true),
+        (2_400_000, 2_400_000, true, false),
+        (600_000, 2_400_000, true, true),
+    ] {
+        f.engine
+            .record_progress(
+                "default".into(),
+                scope(&f.engine).revision,
+                serde_json::to_string(&card).unwrap(),
+                position,
+                duration,
+            )
+            .unwrap();
+        let history: Value =
+            serde_json::from_str(&f.engine.history("default".into()).unwrap()).unwrap();
+        let context = format!("{position} of {duration}");
+        assert_eq!(history.as_array().unwrap().len(), 1, "{context}");
+        assert_eq!(history[0]["completed_at_millis"].is_u64(), watched, "{context}");
+        assert_eq!(history[0]["resume_active"], resumes, "{context}");
+    }
+}
+
+#[test]
 fn older_popped_metadata_reply_cannot_replace_or_invalidate_newer_target_proof() {
     for old_kind in ["movie", "series"] {
         let f = fixture();
