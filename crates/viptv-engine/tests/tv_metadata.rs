@@ -123,6 +123,11 @@ fn continue_episode_uses_parent_title_and_logo_without_changing_exact_episode_or
     assert_eq!(enriched.progress, Some(0.4));
     assert_eq!(enriched.subtitle.as_deref(), Some("20m left"));
     assert_eq!(enriched.description.as_deref(), Some("Parent overview"));
+    parent.subtitle = Some("2024-".into());
+    episode.subtitle = None;
+    assert_eq!(viptv_engine::presentation::enrich_card(&episode, &parent).subtitle, None);
+    let saved = card("series", "tt0000042", "Parent Show");
+    assert_eq!(viptv_engine::presentation::enrich_card(&saved, &parent).subtitle.as_deref(), Some("2024-"));
 }
 
 #[cfg(feature = "runtime")]

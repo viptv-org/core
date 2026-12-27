@@ -1,6 +1,7 @@
 use super::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 use viptv_engine::{
+    continuation::{ContinuationStatus, name_card},
     playback::HistoryEntry,
     presentation::{Card, HomeRow, RowState},
     profile::Scope,
@@ -14,13 +15,25 @@ impl LocalEngine {
             .map_err(|_| CoreError::Bridge)?
             .history(scope, 100)
             .map_err(|_| CoreError::Bridge)?;
-        let mut cards = records
-            .iter()
+        let records = records
+            .into_iter()
             .filter(|r| r.can_resume())
             .take(12)
-            .map(|r| r.card())
+            .collect::<Vec<_>>();
+        let mut cards = records
+            .iter()
+            .map(|record| {
+                let mut card = record.card();
+                if let Some(series) = record.series_title() {
+                    card.title = series.to_owned();
+                }
+                card
+            })
             .collect::<Vec<_>>();
         self.merge_cached_presentation(scope, &mut cards)?;
+        for (record, card) in records.iter().zip(&mut cards) {
+            name_card(card, &ContinuationStatus::Resume, None, record.episode_title());
+        }
         if cards.is_empty() {
             return Ok(None);
         }
@@ -80,10 +93,12 @@ impl LocalEngine {
             }
             match self.fresh_metadata_card(&store, &scope, &card) {
                 Ok(Some(proof)) => {
+                    let series = self.verified_series_title(&scope, &proof)?;
                     return store
                         .record_playback_verified(
                             &scope,
                             &proof,
+                            series.as_deref(),
                             position_millis,
                             duration_millis,
                             now,

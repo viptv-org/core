@@ -417,3 +417,34 @@ fn a_continuation_entry_decodes_without_the_next_episode_and_round_trips_it() {
     let back: ContinuationEntry = serde_json::from_value(wire).unwrap();
     assert_eq!(back.next_episode.unwrap().released_at_millis, Some(4000));
 }
+#[test]
+fn an_episode_card_is_named_after_its_show_and_says_which_episode_can_be_played() {
+    let named = |status, series, title| {
+        let mut card = episode(2, 1, 2).card;
+        card.subtitle = Some("2024-".into());
+        name_card(&mut card, &status, series, title);
+        (card.title, card.subtitle)
+    };
+    let show = Some("Paper Lanterns");
+    let own = Some("The Long Way Round");
+    let titled = |subtitle: Option<&str>| ("Paper Lanterns".to_owned(), subtitle.map(str::to_owned));
+    for status in [ContinuationStatus::Resume, ContinuationStatus::Next] {
+        assert_eq!(named(status.clone(), show, own), titled(Some("S1 E2 · The Long Way Round")));
+        assert_eq!(named(status.clone(), show, show), titled(Some("S1 E2")));
+        assert_eq!(named(status.clone(), show, None), titled(Some("S1 E2")));
+        assert_eq!(named(status, None, own), ("Episode".into(), Some("S1 E2 · The Long Way Round".into())));
+    }
+    for status in [
+        ContinuationStatus::Pending,
+        ContinuationStatus::CaughtUp,
+        ContinuationStatus::Upcoming,
+        ContinuationStatus::Unavailable,
+    ] {
+        assert_eq!(named(status, show, own), titled(None));
+    }
+    let mut film = episode(1, 1, 1).card;
+    film.identity.episode = None;
+    film.subtitle = Some("22m left".into());
+    name_card(&mut film, &ContinuationStatus::Resume, show, own);
+    assert_eq!((film.title.as_str(), film.subtitle.as_deref()), ("Episode", Some("22m left")));
+}

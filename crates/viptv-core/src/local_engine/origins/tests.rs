@@ -852,3 +852,96 @@ fn playback_media_context_distinguishes_same_connector_titles_remaps_and_episode
 
 #[path = "delegation_tests.rs"]
 mod delegation;
+
+fn opened_series(engine: &LocalEngine, provider: &str, id: &str) -> DetailSnapshot {
+    let plan: Value = serde_json::from_str(
+        &engine
+            .plan_detail_for_origin(
+                "default".into(),
+                "series".into(),
+                id.into(),
+                serde_json::to_string(&hint(engine, provider, "series", id)).unwrap(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    let body = json!({"meta":{"id":id,"type":"series","name":"Paper Lanterns","releaseInfo":"2024-","videos":[
+        {"id":format!("{id}:1:1"),"title":"First Light","season":1,"episode":1},
+        {"id":format!("{id}:1:2"),"title":"The Long Way Round","season":1,"episode":2},
+    ]}});
+    serde_json::from_str(
+        &engine
+            .project_detail(plan["operation"].as_str().unwrap().into(), body.to_string(), 0)
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_half_watched_series_keeps_its_card_after_a_restart() {
+    for id in ["private-show", "tt0000042"] {
+        let f = fixture();
+        let restarted = || {
+            LocalEngine::without_default_addons(
+                f.dir.join("local.sqlite").to_string_lossy().into(),
+                Arc::new(Secrets::default()),
+            )
+            .unwrap()
+        };
+        let shown = |engine: &LocalEngine| {
+            let mut cards = engine.continue_row(&scope(engine)).unwrap().unwrap().cards;
+            assert_eq!(cards.len(), 1, "{id}");
+            cards.remove(0)
+        };
+        let play = |engine: &LocalEngine, card: &Card, position: u64| {
+            engine
+                .record_progress(
+                    "default".into(),
+                    scope(engine).revision,
+                    serde_json::to_string(card).unwrap(),
+                    position,
+                    100_000,
+                )
+                .unwrap()
+        };
+        let named = |card: &Card, moment: &str| {
+            assert_eq!(card.title, "Paper Lanterns", "{id}, {moment}");
+            assert_eq!(card.subtitle.as_deref(), Some("S1 E2 · The Long Way Round"), "{id}, {moment}");
+        };
+
+        let details = opened_series(&f.engine, &f.providers[0], id);
+        let mut sent = details.episodes[1].clone();
+        sent.title = details.item.title.clone();
+        play(&f.engine, &sent, 40_000);
+        named(&shown(&f.engine), "straight after playback");
+
+        let second = restarted();
+        let card = shown(&second);
+        named(&card, "after a restart");
+        play(&second, &card, 50_000);
+        named(&shown(&second), "played from its own card");
+
+        let third = restarted();
+        named(&shown(&third), "after another restart");
+        opened_series(&third, &f.providers[0], id);
+        named(&shown(&third), "once its details are loaded");
+    }
+}
+
+#[test]
+fn a_place_saved_under_its_episode_name_takes_its_series_name_from_the_details() {
+    let f = fixture();
+    let episode = opened_series(&f.engine, &f.providers[0], "private-show").episodes.remove(1);
+    let current = scope(&f.engine);
+    f.engine.forget_metadata_profile("default").unwrap();
+    f.engine
+        .store
+        .lock()
+        .unwrap()
+        .record_playback(&current, &episode, 40_000, 100_000, 10)
+        .unwrap();
+    opened_series(&f.engine, &f.providers[0], "private-show");
+    let row = f.engine.continue_row(&current).unwrap().unwrap();
+    assert_eq!(row.cards[0].title, "Paper Lanterns");
+    assert_eq!(row.cards[0].subtitle.as_deref(), Some("S1 E2 · The Long Way Round"));
+}
