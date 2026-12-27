@@ -112,7 +112,8 @@ impl LocalEngine {
         let mut placed = Vec::new();
         {
             let store = self.store.lock().map_err(|_| CoreError::Bridge)?;
-            for plays in store.played_titles(scope).map_err(|_| CoreError::Bridge)? {
+            for mut plays in store.played_titles(scope).map_err(|_| CoreError::Bridge)? {
+                plays.retain(|play| play.can_resume() || play.finished());
                 let Some(mut title) = Placed::new(&plays) else {
                     continue;
                 };

@@ -145,6 +145,7 @@ fn a_series_has_one_card_at_the_place_the_viewer_reached() {
         ("two half-watched episodes", vec![(0, HALF), (1, HALF)], "private-show:1:2", Some(0.5)),
         ("a finished one after a half-watched one", vec![(0, HALF), (1, FINISHED)], "private-show:1:3", None),
         ("an earlier one seen again", vec![(2, FINISHED), (0, FINISHED)], "private-show:1:4", None),
+        ("the one after it opened but never started", vec![(0, FINISHED), (1, 0)], "private-show:1:2", None),
         ("an earlier one being seen again", vec![(2, FINISHED), (0, HALF)], "private-show:1:1", Some(0.5)),
     ] {
         let f = fixture();

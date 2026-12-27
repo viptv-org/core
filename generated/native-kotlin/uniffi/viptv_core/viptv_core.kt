@@ -1028,6 +1028,8 @@ internal open class UniffiVTableCallbackInterfaceSecretStore(
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is
 // rather `InterfaceTooLargeException`, caused by too many methods
@@ -1080,6 +1082,8 @@ fun uniffi_viptv_core_checksum_method_localengine_check_addon_url(
 fun uniffi_viptv_core_checksum_method_localengine_clear_history(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_configure_source_integration(
+): Short
+fun uniffi_viptv_core_checksum_method_localengine_continue_watching(
 ): Short
 fun uniffi_viptv_core_checksum_method_localengine_create_profile(
 ): Short
@@ -1390,6 +1394,8 @@ fun uniffi_viptv_core_fn_method_localengine_check_addon_url(`ptr`: Pointer,`url`
 fun uniffi_viptv_core_fn_method_localengine_clear_history(`ptr`: Pointer,`profile`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_viptv_core_fn_method_localengine_configure_source_integration(`ptr`: Pointer,`profile`: RustBuffer.ByValue,`revision`: Long,`pluginId`: RustBuffer.ByValue,`configurationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+fun uniffi_viptv_core_fn_method_localengine_continue_watching(`ptr`: Pointer,`profile`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 fun uniffi_viptv_core_fn_method_localengine_create_profile(`ptr`: Pointer,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`avatarStyle`: RustBuffer.ByValue,`avatarChoice`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
@@ -1844,6 +1850,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_configure_source_integration() != 62677.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_viptv_core_checksum_method_localengine_continue_watching() != 56325.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_viptv_core_checksum_method_localengine_create_profile() != 19677.toShort()) {
@@ -2968,6 +2977,8 @@ public interface LocalEngineInterface {
 
     fun `configureSourceIntegration`(`profile`: kotlin.String, `revision`: kotlin.ULong, `pluginId`: kotlin.String, `configurationJson`: kotlin.String): kotlin.String
 
+    fun `continueWatching`(`profile`: kotlin.String): kotlin.String
+
     fun `createProfile`(`id`: kotlin.String, `name`: kotlin.String, `avatarStyle`: kotlin.String?, `avatarChoice`: kotlin.UShort?): kotlin.String
 
     fun `deleteProfile`(`id`: kotlin.String, `pin`: kotlin.String)
@@ -3315,6 +3326,19 @@ open class LocalEngine: Disposable, AutoCloseable, LocalEngineInterface
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_configure_source_integration(
         it, FfiConverterString.lower(`profile`),FfiConverterULong.lower(`revision`),FfiConverterString.lower(`pluginId`),FfiConverterString.lower(`configurationJson`),_status)
+}
+    }
+    )
+    }
+
+
+
+    @Throws(CoreException::class)override fun `continueWatching`(`profile`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.INSTANCE.uniffi_viptv_core_fn_method_localengine_continue_watching(
+        it, FfiConverterString.lower(`profile`),_status)
 }
     }
     )
