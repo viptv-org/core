@@ -131,9 +131,8 @@ impl PlaybackRecord {
     }
     /// The record's own title is the show's name; its presentation carries the episode's.
     pub fn series_title(&self) -> Option<&str> {
-        self.episode_title()
-            .is_some_and(|episode| episode != self.title)
-            .then_some(self.title.as_str())
+        self.identity.episode.as_ref()?;
+        (self.episode_title() != Some(self.title.as_str())).then_some(self.title.as_str())
     }
     pub fn episode_title(&self) -> Option<&str> {
         self.identity.episode.as_ref()?;
