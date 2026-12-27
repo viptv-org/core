@@ -6398,6 +6398,12 @@ sealed class CoreException: kotlin.Exception() {
             get() = ""
     }
 
+    class SecureStorageUnavailable(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CoreException> {
         override fun lift(error_buf: RustBuffer.ByValue): CoreException = FfiConverterTypeCoreError.lift(error_buf)
@@ -6420,6 +6426,7 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             4 -> CoreException.TmdbKeyRejected()
             5 -> CoreException.TmdbUnavailable()
             6 -> CoreException.VsourcesUnavailable()
+            7 -> CoreException.SecureStorageUnavailable()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -6450,6 +6457,10 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
+            is CoreException.SecureStorageUnavailable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
         }
     }
 
@@ -6477,6 +6488,10 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
             }
             is CoreException.VsourcesUnavailable -> {
                 buf.putInt(6)
+                Unit
+            }
+            is CoreException.SecureStorageUnavailable -> {
+                buf.putInt(7)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
