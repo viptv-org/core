@@ -73,6 +73,8 @@ pub struct HistoryEntry {
     pub card: Card,
     pub updated_at_millis: u64,
     pub completed_at_millis: Option<u64>,
+    #[serde(default)]
+    pub resume_active: bool,
 }
 
 impl From<&PlaybackRecord> for HistoryEntry {
@@ -81,6 +83,7 @@ impl From<&PlaybackRecord> for HistoryEntry {
             card: record.card(),
             updated_at_millis: record.updated_at_millis,
             completed_at_millis: record.completed_at_millis,
+            resume_active: record.can_resume(),
         }
     }
 }
