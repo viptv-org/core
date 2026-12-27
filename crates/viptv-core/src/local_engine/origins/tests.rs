@@ -591,6 +591,39 @@ fn verified_alias_resumes_shared_public_legacy_progress_without_accepting_client
 }
 
 #[test]
+fn a_place_without_a_length_is_offered_in_continue_watching_and_handed_to_the_player() {
+    let f = fixture();
+    let card = detail(
+        &f.engine,
+        &hint(&f.engine, &f.providers[0], "movie", "no-length"),
+        None,
+    );
+    for (position, duration, progress, caption) in [
+        (300_000, 0, None, None),
+        (600_000, 2_400_000, Some(0.25), Some("30m left")),
+        (1_200_000, 0, Some(0.5), Some("20m left")),
+        (2_500_000, 0, None, None),
+    ] {
+        f.engine
+            .record_progress(
+                "default".into(),
+                scope(&f.engine).revision,
+                serde_json::to_string(&card).unwrap(),
+                position,
+                duration,
+            )
+            .unwrap();
+        let row = f.engine.continue_row(&scope(&f.engine)).unwrap().unwrap();
+        assert_eq!(row.cards.len(), 1, "{position}");
+        assert_eq!(row.cards[0].progress, progress, "{position}");
+        assert_eq!(row.cards[0].subtitle.as_deref(), caption, "{position}");
+        let grant = source(&f.engine, &card, "https://media.example/no-length.mp4");
+        let opened: Value = serde_json::from_str(&f.engine.open_source(grant).unwrap()).unwrap();
+        assert_eq!(opened["position_millis"], position, "{position}");
+    }
+}
+
+#[test]
 fn older_popped_metadata_reply_cannot_replace_or_invalidate_newer_target_proof() {
     for old_kind in ["movie", "series"] {
         let f = fixture();
