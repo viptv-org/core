@@ -40,6 +40,13 @@ pub enum CoreError {
     SecureStorageUnavailable,
 }
 
+#[cfg(feature = "native")]
+impl From<uniffi::UnexpectedUniFFICallbackError> for CoreError {
+    fn from(_: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Bridge
+    }
+}
+
 #[cfg_attr(feature = "native", derive(uniffi::Object))]
 pub struct CoreBridge {
     inner: Bridge<Viptv, JsonFfiFormat>,
